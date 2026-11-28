@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pushgen"
+version = "0.1.0"
+description = "Generative MIDI sequencer driven by an Ableton Push 2"
+requires-python = ">=3.10"
+dependencies = ["numpy", "mido", "python-rtmidi", "isobar"]
+
+[project.scripts]
+pushgen = "pushgen.app:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.4"]
+
+[tool.setuptools.packages.find]
+include = ["pushgen*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]

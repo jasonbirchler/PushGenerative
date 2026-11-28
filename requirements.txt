@@ -1,0 +1,9 @@
+numpy
+mido
+python-rtmidi
+isobar
+# push2-python is not on PyPI. Install the local checkout (or the upstream repo):
+#   pip install -e /Users/jason/workspace/push2-python
+#   pip install git+https://github.com/ffont/push2-python
+# Simulator extras (macOS dev only) are pulled in by push2-python:
+#   flask flask-socketio eventlet pillow
