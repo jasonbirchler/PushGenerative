@@ -69,7 +69,7 @@ class PushTransport:
                 self._pad_cb(pad_ij, velocity)
 
         @p2p.on_pad_released()
-        def _pad_released(push, pad_n, pad_ij):
+        def _pad_released(push, pad_n, pad_ij, velocity):
             if self._pad_released_cb:
                 self._pad_released_cb(pad_ij)
 
