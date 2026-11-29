@@ -67,6 +67,7 @@ class Conductor:
         self.frames_dropped = 0
         self.cursor_device = 0
         self.cursor_row = 0
+        self.param_page = 0
 
         self._dirty = True
         self._dirty_devices: set[int] = set()
@@ -102,6 +103,7 @@ class Conductor:
     def set_cursor(self, device: int, row: int) -> None:
         self.cursor_device = device
         self.cursor_row = row
+        self.param_page = 0
         self._dirty = True
 
     def cursor_device_obj(self):
@@ -145,6 +147,7 @@ class Conductor:
             Clip(col=self.cursor_device, row=row, params=default_euclid_params())
         )
         self.cursor_row = row
+        self.param_page = 0
         self._dirty = True
 
     def on_pad(self, i: int, j: int, velocity: int) -> None:
@@ -214,7 +217,11 @@ class Conductor:
                     self._last_pads[i][j] = name
 
         model = build_display_model(
-            self.state, self.modes.current, self.playhead, device_index=self.cursor_device
+            self.state,
+            self.modes.current,
+            self.playhead,
+            device_index=self.cursor_device,
+            page=self.param_page,
         )
         frame = self.renderer.render(model)
         if self.renderer.changed:

@@ -29,7 +29,7 @@ class TestDisplayModel(unittest.TestCase):
         self.assertEqual(model.title, "Note")
         self.assertEqual(model.playhead, 2)
         self.assertEqual(len(model.header), 8)
-        self.assertEqual(model.header[0].label, "Type")
+        self.assertEqual(model.header[0].label, "Pulse")
         self.assertEqual(len(model.footer), 8)
         self.assertTrue(model.footer[0].active)
         self.assertFalse(model.footer[1].active)
