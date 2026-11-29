@@ -13,10 +13,12 @@ class TestSequencerRegistry(unittest.TestCase):
 
     def test_stub_types_emit_nothing(self):
         state = ProjectState.default()
-        clip = Clip(col=0, row=0, sequencer="arp")
+        clip = Clip(col=0, row=0, sequencer="turing")
         device = Device(name="d", color="red")
-        self.assertEqual(get_sequencer("arp").notes(clip, 0, device, state, random.Random(1)), [])
-        self.assertEqual(get_sequencer("arp").length(clip), NUM_STEPS)
+        self.assertEqual(
+            get_sequencer("turing").notes(clip, 0, device, state, random.Random(1)), []
+        )
+        self.assertEqual(get_sequencer("turing").length(clip), NUM_STEPS)
 
 
 class TestDisplayModel(unittest.TestCase):

@@ -9,13 +9,12 @@ scope; this file only carries context that document does not.
 - Structural scaffolding is implemented (transport, owner-thread conductor, event queue,
   simple + isobar engines, diffed BGR565 renderer, 8-port MIDI fan-out, modes, tests).
 - Feature set is defined by `product_requirements.md`; delivery order is in
-  `.kilo/plans/1795909473723-pushgen-feature-plan.md`. M0 (foundations) is implemented:
-  Project/Device/Clip model, sequencer registry (Euclid reference, four stubs), view
-  registry, DisplayModel contract. M8 (L-System) is implemented in this lane; arp,
-  turing, and vector remain stubs until their lanes land. M9 (devices, per-device routing,
-  virtual ports) and M10 (Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging,
-  scale re-quantize) are implemented in this lane. M11 (tempo 0.1-BPM with shift, tap
-  tempo, play/stop toggle, shift, PRD button color table) is implemented in this lane.
+  `.kilo/plans/1795909473723-pushgen-feature-plan.md`. Implemented: M0 (foundations),
+  M1 (clock spike), M2 (Euclid), M3 (Session/Note wiring), M4 (display layout),
+  M5 (Arp), M7 (Vector), M8 (L-System), M9 (devices, per-device routing, virtual ports),
+  M10 (Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging, scale re-quantize),
+  and M11 (tempo 0.1-BPM with shift, tap tempo, play/stop toggle, shift, PRD button
+  color table). Turing is still a stub.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
   RPi benchmarking (M14).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
@@ -54,8 +53,8 @@ pushgen/core/state.py     ProjectState -> Device (color, channel, port slot, mut
 pushgen/core/views/       per-mode handlers: NoteView, SessionView, AddDeviceView,
                           MixerView, ClipView, DeviceView, SetupView, ScaleView
 pushgen/ui/controls.py    Push 2 control names used by views
-pushgen/sequencers/       Sequencer interface + registry; euclid.py is the reference,
-                          lsystem.py is implemented, arp/turing/vector are stubs for their lanes
+pushgen/sequencers/       Sequencer interface + registry; euclid.py, arp.py, vector.py,
+                          and lsystem.py are implemented, turing is a stub for its lane
 pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
 pushgen/midi/output.py    DeviceSlot, MidiOutputManager, SlotOutputDevice, FanoutOutputDevice, Dummy
