@@ -73,6 +73,72 @@ EUCLID_DEFAULT_NOTES = (60, 62, 64, 65)
 EUCLID_MAX_STEPS = 16
 DEFAULT_VELOCITY = 100
 
+# L-System sequencer (M8). Presets are the default flora garden subset, with the
+# axiom, rules, angle (degrees), and maximum generation count from flora's
+# lib/gardens/garden_catalog_default.lua. Characters: F=note, G=rest, [ ]=save/restore
+# note, + - = raise/lower by the preset angle, !=random angle; all others are ignored.
+LSYSTEM_PRESETS = {
+    "daisy": {
+        "axiom": "F++F++F++F++F++F",
+        "rules": (("F", "F++F++F|F-F++F"),),
+        "angle": 36,
+        "max_generations": 2,
+    },
+    "bush": {
+        "axiom": "F",
+        "rules": (("F", "FF+[+F-F-F]-[-F+F+F]"),),
+        "angle": 25,
+        "max_generations": 2,
+    },
+    "sierpinski": {
+        "axiom": "F--F--F",
+        "rules": (("F", "F--F--F--G"), ("G", "GG")),
+        "angle": 60,
+        "max_generations": 2,
+    },
+    "levy": {
+        "axiom": "F",
+        "rules": (("F", "-F++F-"),),
+        "angle": 45,
+        "max_generations": 4,
+    },
+    "hilbert": {
+        "axiom": "X",
+        "rules": (("X", "+YF-XFX-FY+"), ("Y", "-XF+YFY+FX-")),
+        "angle": 90,
+        "max_generations": 3,
+    },
+    "abop": {
+        "axiom": "F",
+        "rules": (("F", "G[+F]G[-F]+F"), ("G", "GG")),
+        "angle": 20,
+        "max_generations": 3,
+    },
+    "staghorn": {
+        "axiom": "F[!A][!A]",
+        "rules": (("A", "[TF!A[+AF[FB][FB]]]"), ("B", "[!FB][!FB]")),
+        "angle": 30,
+        "max_generations": 2,
+    },
+    "minimal": {
+        "axiom": "F",
+        "rules": (("F", "F+F"),),
+        "angle": 0,
+        "max_generations": 10,
+    },
+}
+LSYSTEM_DEFAULT_PRESET = "daisy"
+LSYSTEM_DEFAULT_GENERATION = 2
+LSYSTEM_DEFAULT_NOTE_SCALAR = 3
+LSYSTEM_DEFAULT_RATE = "1/16"
+LSYSTEM_DEFAULT_SEED = 0
+LSYSTEM_STEPS = 64
+LSYSTEM_SCALE_LENGTH = 24
+LSYSTEM_BASE_OCTAVE = 3
+LSYSTEM_MAX_SENTENCE_LENGTH = 300
+LSYSTEM_RANDOM_ANGLE_MAX = 90
+LSYSTEM_NOTE_SCALAR_RANGE = (0, 20)
+
 # Session launching. Quantize buttons are Push 2 button names (push2_python constants).
 QUANTIZE_BEATS = {
     "1/32t": 1 / 12,

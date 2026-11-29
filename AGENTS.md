@@ -11,7 +11,8 @@ scope; this file only carries context that document does not.
 - Feature set is defined by `product_requirements.md`; delivery order is in
   `.kilo/plans/1795909473723-pushgen-feature-plan.md`. M0 (foundations) is implemented:
   Project/Device/Clip model, sequencer registry (Euclid reference, four stubs), view
-  registry, DisplayModel contract.
+  registry, DisplayModel contract. M8 (L-System) is implemented in this lane; arp,
+  turing, and vector remain stubs until their lanes land.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
   RPi benchmarking (M14). Per-device routing and virtual ports are M9.
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
@@ -50,7 +51,7 @@ pushgen/core/state.py     ProjectState -> Device (color, channel, muted, active_
 pushgen/core/views/       per-mode pad/encoder handlers (NoteView, SessionView); registry by mode
 pushgen/ui/controls.py    Push 2 control names used by views
 pushgen/sequencers/       Sequencer interface + registry; euclid.py is the reference,
-                          arp/turing/vector/lsystem are stubs for their lanes
+                          lsystem.py is implemented, arp/turing/vector are stubs for their lanes
 pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
 pushgen/midi/output.py    DeviceSlot, MidiOutputManager, FanoutOutputDevice, Dummy

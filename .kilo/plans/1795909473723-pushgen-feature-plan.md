@@ -183,6 +183,10 @@ Acceptance: golden output for a given pad pattern and seed; the pad layout match
 VictorVector reference, verified by a table-driven test.
 
 ### M8 - L-System sequencer
+Status: implemented. `sequencers/lsystem.py` expands flora's axiom/rules for a preset
+generation, reads the sentence with flora's note model (`F`/`G`, `[`/`]`, `+`/`-`, seeded
+`!`), maps note indices to a scale-locked run, and captures a fixed lane. Presets are the
+default flora garden subset in `config.py`.
 Work: `sequencers/lsystem.py`, port of flora. Isobar's `PLSystem` is a starting point but
 flora's rule set and iteration model need to be checked against the source.
 
