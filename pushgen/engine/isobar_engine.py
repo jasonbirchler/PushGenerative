@@ -1,16 +1,20 @@
 """isobar-backed engine. Thin adapter: the UI stays engine-agnostic.
 
-The clock (IsobarClock) owns one named isobar track per sequencer lane. `load()` syncs
-the tracks to the state: lanes are launched or replaced, lanes that no longer exist are
-removed, and muted or clip-less devices are silenced.
+IsobarClock owns one named isobar track per sequencer lane. apply_launch(index, quantize)
+moves a device to the state's active clip: lanes that continue are relaunched on the
+boundary, lanes that stop are silenced on the boundary and removed once it has passed.
 """
 
 from __future__ import annotations
+
+import math
 
 from ..config import NUM_STEPS, STEP_BEATS
 from ..sequencers import get_sequencer
 from .adapter import EngineAdapter
 from .isobar_clock import IsobarClock
+
+_EPS = 1e-9
 
 
 class IsobarEngine(EngineAdapter):
@@ -21,6 +25,8 @@ class IsobarEngine(EngineAdapter):
         self.tempo = 120
         self.clock: IsobarClock | None = None
         self.on_step = None
+        self._sounding: dict[int, dict] = {}
+        self._retiring: dict[str, float] = {}
 
     @property
     def timeline(self):
@@ -40,34 +46,30 @@ class IsobarEngine(EngineAdapter):
         self.state = state
         if state is not None:
             self.tempo = state.tempo
-        self._sync()
+            self._ensure_clock().set_tempo(self.tempo)
+            for index in range(len(state.devices)):
+                self.apply_launch(index, 0.0)
 
-    def _ensure_clock(self) -> IsobarClock:
-        if self.clock is None:
-            self.clock = IsobarClock(self.tempo, self.output)
-        return self.clock
-
-    def _sync(self) -> None:
+    def apply_launch(self, index: int, quantize: float = 0.0) -> None:
         clock = self._ensure_clock()
-        clock.set_tempo(self.tempo)
-        wanted: set[str] = set()
-        if self.state is not None:
-            for index, device in enumerate(self.state.devices):
-                clip = self.state.active_clip(device)
-                if device.muted or clip is None:
-                    continue
-                for lane in get_sequencer(clip.sequencer).lanes(clip, device, self.state):
-                    key = f"{index}:{lane.name}"
-                    wanted.add(key)
-                    clock.launch(
-                        key,
-                        lane.notes,
-                        channel=lane.channel,
-                        step_beats=lane.step_beats,
-                        velocity=lane.velocity,
-                    )
-        for key in clock.keys() - wanted:
-            clock.remove(key)
+        wanted = self._lanes_for(index)
+        previous = self._sounding.get(index, {})
+        boundary = self._boundary(clock.beat, quantize)
+        for key in previous.keys() - wanted.keys():
+            clock.stop_lane(key, quantize)
+            self._retiring[key] = boundary
+        for key, lane in wanted.items():
+            clock.launch(
+                key,
+                lane.notes,
+                channel=lane.channel,
+                quantize=quantize,
+                step_beats=lane.step_beats,
+                velocity=lane.velocity,
+            )
+            self._retiring.pop(key, None)
+        self._sounding[index] = wanted
+        self._reap()
 
     def current_step(self):
         if self.clock is None or not self.clock.running:
@@ -83,3 +85,33 @@ class IsobarEngine(EngineAdapter):
     def stop(self) -> None:
         if self.clock is not None:
             self.clock.stop()
+
+    def _ensure_clock(self) -> IsobarClock:
+        if self.clock is None:
+            self.clock = IsobarClock(self.tempo, self.output)
+        return self.clock
+
+    def _lanes_for(self, index: int) -> dict:
+        if self.state is None:
+            return {}
+        device = self.state.device(index)
+        if device is None:
+            return {}
+        clip = self.state.active_clip(device)
+        if device.muted or clip is None:
+            return {}
+        lanes = get_sequencer(clip.sequencer).lanes(clip, device, self.state)
+        return {f"{index}:{lane.name}": lane for lane in lanes}
+
+    @staticmethod
+    def _boundary(beat: float, quantize: float) -> float:
+        if quantize <= 0:
+            return beat
+        return quantize * math.ceil(beat / quantize - _EPS)
+
+    def _reap(self) -> None:
+        clock = self._ensure_clock()
+        for key, boundary in list(self._retiring.items()):
+            if clock.beat + _EPS >= boundary:
+                clock.remove(key)
+                del self._retiring[key]

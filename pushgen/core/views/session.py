@@ -10,5 +10,18 @@ class SessionView(View):
         device = conductor.state.device(i)
         if device is None:
             return
-        device.muted = not device.muted
-        conductor.mark_changed(reload_engine=True)
+        conductor.set_cursor(i, j)
+        if device.clip_at(j) is None:
+            return
+        if device.active_row == j:
+            conductor.stop_device(i)
+        else:
+            conductor.launch(i, j)
+
+    def pad_color(self, conductor, i: int, j: int) -> str:
+        device = conductor.state.device(i)
+        if device is None or device.clip_at(j) is None:
+            return "black"
+        if device.active_row == j:
+            return device.color
+        return "dim"

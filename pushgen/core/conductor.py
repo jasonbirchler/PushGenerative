@@ -1,15 +1,25 @@
 """Conductor: the UI-owner component.
 
 Ties queued intents <-> state <-> engine, and drives diffed display refresh.
-It is the only component allowed to mutate state and call `push.*`; input
-callbacks and the engine only enqueue events. Never blocks on the scheduler:
-frames may be dropped, ticks may not. Pad intents are interpreted by the view
-registered for the current mode (pushgen.core.views).
+It is the only component allowed to mutate state and call `push.*`; input callbacks
+and the engine only enqueue events. Never blocks on the scheduler: frames may be
+dropped, ticks may not. Pad and encoder intents are interpreted by the view registered
+for the current mode (pushgen.core.views).
+
+The cursor (device, row) is the clip the user is focused on: Session pads move it,
+lower-row buttons change its device, and Note mode edits it.
 """
 
 from __future__ import annotations
 
-from ..config import GRID, MAX_TEMPO, MIN_TEMPO, PALETTE
+from ..config import (
+    DEFAULT_LAUNCH_QUANTIZE_BEATS,
+    GRID,
+    MAX_TEMPO,
+    MIN_TEMPO,
+    PALETTE,
+    QUANTIZE_BEATS,
+)
 from ..core.events import (
     ButtonPressed,
     EncoderRotated,
@@ -19,20 +29,22 @@ from ..core.events import (
     StepAdvanced,
     drain_into,
 )
+from ..core.state import Clip, default_euclid_params
 from ..core.views import view_for
 from ..engine.adapter import EngineAdapter
 from ..transport import NullTransport
+from ..ui.controls import (
+    LOWER_ROW_BUTTONS,
+    NEW_BUTTON,
+    NOTE_BUTTON,
+    PLAY_BUTTON,
+    QUANTIZE_BUTTONS,
+    SESSION_BUTTON,
+    STOP_BUTTON,
+    TEMPO_ENCODER,
+)
 from ..ui.modes import NOTE, SESSION, ModeManager
 from ..ui.render import Renderer
-
-MUTED_COLOR = "dim"
-
-BUTTON_NOTE = "Note"
-BUTTON_SESSION = "Session"
-BUTTON_PLAY = "Play"
-BUTTON_STOP = "Stop"
-
-TEMPO_ENCODER = "Tempo Encoder"
 
 
 class Conductor:
@@ -52,17 +64,19 @@ class Conductor:
 
         self.playhead: int | None = None
         self.frames_dropped = 0
+        self.cursor_device = 0
+        self.cursor_row = 0
 
         self._dirty = True
-        self._needs_reload = False
+        self._dirty_devices: set[int] = set()
         self._last_pads = [[None] * GRID for _ in range(GRID)]
 
     def drain(self, events) -> int:
-        """Apply all queued intents on the owner thread, then rebuild once."""
+        """Apply queued intents, then sync each edited device once."""
         count = drain_into(events, self.handle)
-        if self._needs_reload:
-            self._needs_reload = False
-            self.engine.load(self.state)
+        for index in sorted(self._dirty_devices):
+            self.engine.apply_launch(index, 0.0)
+        self._dirty_devices.clear()
         return count
 
     def handle(self, event: Event) -> None:
@@ -77,8 +91,59 @@ class Conductor:
         elif isinstance(event, StepAdvanced):
             self.set_playhead(event.step)
 
-    def mark_changed(self, reload_engine: bool = False) -> None:
-        self._needs_reload = self._needs_reload or reload_engine
+    def mark_changed(self) -> None:
+        self._dirty = True
+
+    def mark_device(self, index: int) -> None:
+        self._dirty_devices.add(index)
+        self._dirty = True
+
+    def set_cursor(self, device: int, row: int) -> None:
+        self.cursor_device = device
+        self.cursor_row = row
+        self._dirty = True
+
+    def cursor_device_obj(self):
+        return self.state.device(self.cursor_device)
+
+    def cursor_clip(self) -> Clip | None:
+        device = self.cursor_device_obj()
+        if device is None:
+            return None
+        return device.clip_at(self.cursor_row)
+
+    def launch(self, index: int, row: int, quantize: float = DEFAULT_LAUNCH_QUANTIZE_BEATS) -> None:
+        device = self.state.device(index)
+        if device is None or device.clip_at(row) is None:
+            return
+        device.active_row = row
+        self.engine.apply_launch(index, quantize)
+        self._dirty = True
+
+    def stop_device(self, index: int, quantize: float = DEFAULT_LAUNCH_QUANTIZE_BEATS) -> None:
+        device = self.state.device(index)
+        if device is None or device.active_row is None:
+            return
+        device.active_row = None
+        self.engine.apply_launch(index, quantize)
+        self._dirty = True
+
+    def launch_row(self, row: int, quantize: float) -> None:
+        for index, device in enumerate(self.state.devices):
+            if device.clip_at(row) is not None:
+                self.launch(index, row, quantize)
+
+    def add_clip(self) -> None:
+        device = self.cursor_device_obj()
+        if device is None:
+            return
+        row = device.next_free_row()
+        if row is None:
+            return
+        device.clips.append(
+            Clip(col=self.cursor_device, row=row, params=default_euclid_params())
+        )
+        self.cursor_row = row
         self._dirty = True
 
     def on_pad(self, i: int, j: int, velocity: int) -> None:
@@ -87,26 +152,34 @@ class Conductor:
         view_for(self.modes.current).on_pad(self, i, j, velocity)
 
     def on_button(self, name: str) -> None:
-        if name == BUTTON_NOTE:
+        if name == NOTE_BUTTON:
             self.modes.set(NOTE)
-        elif name == BUTTON_SESSION:
+        elif name == SESSION_BUTTON:
             self.modes.set(SESSION)
-        elif name == BUTTON_PLAY:
+        elif name == PLAY_BUTTON:
             self.engine.start()
-        elif name == BUTTON_STOP:
+        elif name == STOP_BUTTON:
             self.engine.stop()
+        elif name in LOWER_ROW_BUTTONS:
+            self.cursor_device = LOWER_ROW_BUTTONS.index(name)
+        elif name in QUANTIZE_BUTTONS:
+            self.launch_row(self.cursor_row, QUANTIZE_BEATS[name])
+        elif name == NEW_BUTTON and self.modes.current == NOTE:
+            self.add_clip()
         else:
             return
         self._dirty = True
 
     def on_encoder(self, name: str, delta: int) -> None:
-        if name != TEMPO_ENCODER:
+        if name == TEMPO_ENCODER:
+            tempo = max(MIN_TEMPO, min(MAX_TEMPO, self.state.tempo + delta))
+            if tempo == self.state.tempo:
+                return
+            self.state.tempo = tempo
+            self.engine.set_tempo(tempo)
+            self._dirty = True
             return
-        tempo = max(MIN_TEMPO, min(MAX_TEMPO, self.state.tempo + delta))
-        if tempo == self.state.tempo:
-            return
-        self.state.tempo = tempo
-        self.engine.set_tempo(tempo)
+        view_for(self.modes.current).on_encoder(self, name, delta)
         self._dirty = True
 
     def set_playhead(self, step: int) -> None:
@@ -116,15 +189,7 @@ class Conductor:
         self._dirty = True
 
     def pad_color_name(self, i: int, j: int) -> str:
-        device = self.state.device(i)
-        if device is None:
-            return "black"
-        clip = self.state.active_clip(device)
-        if clip is None or j >= len(clip.steps) or not clip.steps[j].on:
-            return "black"
-        if device.muted:
-            return MUTED_COLOR
-        return device.color
+        return view_for(self.modes.current).pad_color(self, i, j)
 
     def colors(self):
         return [

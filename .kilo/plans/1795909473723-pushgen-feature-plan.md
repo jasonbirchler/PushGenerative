@@ -124,6 +124,12 @@ Acceptance:
 - Scale lock: every emitted note is in the project scale.
 
 ### M3 - Session and Note mode wiring (Euclid only)
+Status: implemented. Cursor (device, row) is the focused clip. Session pads launch or stop
+(stop when the pad is the playing clip); quantize buttons launch the cursor row; lower-row
+buttons select the cursor device; New (Note mode) adds a clip in the next free row. Note
+pads toggle notes in the cursor's Euclid lead clip (pad note = 36 + col + 5*row). Track 1-3
+encoders edit pulses/steps/rate; Swing encoder edits clip swing (stored, not yet applied).
+SimpleEngine launches immediately (no quantize); IsobarEngine honors quantize.
 Work:
 - Session: pad grid = clips (column = device, row = clip). Pad press launches. Quantize
   buttons (`BUTTON_1_32T` ... `BUTTON_1_4`) launch a whole row. Stop per device.

@@ -46,6 +46,7 @@ class IsobarClock:
 
     def launch(self, key: str, notes, channel: int = 0, quantize: float = 0.0,
                step_beats: float = STEP_BEATS, velocity: int = DEFAULT_VELOCITY):
+        self._cancel_pending(self._track(key))
         return self.timeline.schedule(
             {
                 "note": iso.PLoop(iso.PSequence(list(notes))),
@@ -62,15 +63,35 @@ class IsobarClock:
         track = self._track(key)
         if track is None:
             return
+        self._cancel_pending(track)
         track.update({"note": iso.PSequence([None])}, quantize=quantize)
 
     def remove(self, key: str) -> None:
         track = self._track(key)
         if track is not None:
+            self._cancel_pending(track)
             self.timeline.unschedule(track)
+
+    def _cancel_pending(self, track) -> None:
+        if track is None:
+            return
+        self.timeline.actions[:] = [
+            action for action in self.timeline.actions
+            if not _closes_over(action.function, track)
+        ]
 
     def _track(self, key: str):
         for track in self.timeline.tracks:
             if track.name == key:
                 return track
         return None
+
+
+def _closes_over(function, track) -> bool:
+    for cell in getattr(function, "__closure__", None) or ():
+        try:
+            if cell.cell_contents is track:
+                return True
+        except ValueError:
+            continue
+    return False

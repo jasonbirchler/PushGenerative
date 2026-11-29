@@ -70,6 +70,8 @@ class EuclidSequencer(Sequencer):
             ]
         pulses = min(int(params.get("pulses", EUCLID_DEFAULT_PULSES)), steps)
         notes = _snapped(params.get("notes", EUCLID_DEFAULT_NOTES), project)
+        if not notes:
+            return []
         return [
             Lane(
                 name="lead",

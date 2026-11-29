@@ -1,7 +1,7 @@
-"""Project state: a project owns up to 8 devices; each device owns clips on a grid.
+"""Project state: a project owns up to 8 devices; each device owns clips on a row grid.
 
-Clip step data is only used by the Euclidean sequencer for now; other sequencer
-types add their own params in their lanes.
+A clip's sequencer type decides what its params mean. Device.active_row is the row
+currently playing on that device (None when stopped).
 """
 
 from __future__ import annotations
@@ -17,17 +17,9 @@ from ..config import (
     EUCLID_DEFAULT_PULSES,
     EUCLID_DEFAULT_RATE,
     EUCLID_DEFAULT_STEPS,
+    GRID,
     NUM_DEVICES,
-    NUM_STEPS,
 )
-
-
-@dataclass
-class Step:
-    on: bool = False
-    note: int = 60
-    velocity: int = 100
-    probability: float = 1.0
 
 
 @dataclass
@@ -38,7 +30,16 @@ class Clip:
     length_bars: int = 1
     swing: int = 0
     params: dict = field(default_factory=dict)
-    steps: list[Step] = field(default_factory=list)
+
+
+def default_euclid_params() -> dict:
+    return {
+        "type": "lead",
+        "steps": EUCLID_DEFAULT_STEPS,
+        "pulses": EUCLID_DEFAULT_PULSES,
+        "rate": EUCLID_DEFAULT_RATE,
+        "notes": list(EUCLID_DEFAULT_NOTES),
+    }
 
 
 @dataclass
@@ -47,7 +48,7 @@ class Device:
     color: str
     channel: int = 0
     muted: bool = False
-    active_row: int = 0
+    active_row: int | None = None
     clips: list[Clip] = field(default_factory=list)
 
     def clip_at(self, row: int) -> Clip | None:
@@ -55,6 +56,15 @@ class Device:
             if clip.row == row:
                 return clip
         return None
+
+    def next_free_row(self) -> int | None:
+        used = {clip.row for clip in self.clips}
+        free = [row for row in range(GRID) if row not in used]
+        if not free:
+            return None
+        last = max(used) if used else -1
+        after = [row for row in free if row > last]
+        return after[0] if after else free[0]
 
 
 @dataclass
@@ -71,6 +81,8 @@ class ProjectState:
         return None
 
     def active_clip(self, device: Device) -> Clip | None:
+        if device.active_row is None:
+            return None
         return device.clip_at(device.active_row)
 
     @classmethod
@@ -84,29 +96,7 @@ class ProjectState:
             for i in range(NUM_DEVICES)
         ]
         state = cls(devices=devices)
-        state.devices[0].clips.append(_default_euclid_clip(col=0, row=0))
+        first = devices[0]
+        first.clips.append(Clip(col=0, row=0, params=default_euclid_params()))
+        first.active_row = 0
         return state
-
-
-def _default_euclid_clip(col: int, row: int) -> Clip:
-    on_steps = {0, 4}
-    steps = [
-        Step(
-            on=j in on_steps,
-            note=EUCLID_DEFAULT_NOTES[0],
-        )
-        for j in range(NUM_STEPS)
-    ]
-    return Clip(
-        col=col,
-        row=row,
-        sequencer="euclid",
-        params={
-            "type": "lead",
-            "steps": EUCLID_DEFAULT_STEPS,
-            "pulses": EUCLID_DEFAULT_PULSES,
-            "rate": EUCLID_DEFAULT_RATE,
-            "notes": list(EUCLID_DEFAULT_NOTES),
-        },
-        steps=steps,
-    )

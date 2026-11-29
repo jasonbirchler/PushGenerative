@@ -9,11 +9,10 @@ from pushgen.core.events import (
     StepAdvanced,
     make_queue,
 )
-from pushgen.core.state import ProjectState
+from pushgen.core.state import Clip, ProjectState, default_euclid_params
 from pushgen.engine.simple_engine import SimpleEngine
 from pushgen.midi.output import DummyOutputDevice
 from pushgen.transport import NullTransport
-from pushgen.ui.modes import SESSION
 from pushgen.ui.render import Renderer
 
 
@@ -29,67 +28,150 @@ class RecordingTransport(NullTransport):
         self.frames += 1
 
 
+class RecordingEngine(SimpleEngine):
+    def __init__(self, state, out):
+        super().__init__(state, out, seed=1)
+        self.launches = []
+
+    def apply_launch(self, index, quantize=0.0):
+        self.launches.append((index, quantize))
+
+
 def make_conductor(state=None):
     state = state or ProjectState.default()
     out = DummyOutputDevice()
-    engine = SimpleEngine(state, out, seed=1)
+    engine = RecordingEngine(state, out)
     transport = RecordingTransport()
     conductor = Conductor(state, engine, Renderer(), transport)
     return conductor, engine, transport, state, out
 
 
-def step0(state):
-    return state.devices[0].clips[0].steps[0]
-
-
-class TestConductorIntents(unittest.TestCase):
-    def test_pad_toggle_through_queue(self):
+class TestNoteMode(unittest.TestCase):
+    def test_pad_toggles_note_in_cursor_clip(self):
         conductor, engine, _, state, _ = make_conductor()
-        step0(state).on = False
-        events = make_queue()
-        events.put(PadPressed(0, 0, 100))
-        conductor.drain(events)
-        self.assertTrue(step0(state).on)
-        events.put(PadPressed(0, 0, 100))
-        conductor.drain(events)
-        self.assertFalse(step0(state).on)
+        clip = state.devices[0].clips[0]
+        before = list(clip.params["notes"])
+        conductor.handle(PadPressed(0, 0, 100))
+        self.assertIn(36, clip.params["notes"])
+        conductor.handle(PadPressed(0, 0, 100))
+        self.assertEqual(clip.params["notes"], before)
 
-    def test_drain_reloads_engine_once(self):
+    def test_pad_without_cursor_clip_ignored(self):
+        conductor, _, _, state, _ = make_conductor()
+        conductor.set_cursor(1, 0)
+        conductor.handle(PadPressed(0, 0, 100))
+        self.assertIsNone(conductor.cursor_clip())
+
+    def test_removing_last_note_is_silent_not_error(self):
+        conductor, _, _, state, _ = make_conductor()
+        clip = state.devices[0].clips[0]
+        clip.params["notes"] = [36]
+        conductor.handle(PadPressed(0, 0, 100))
+        self.assertEqual(clip.params["notes"], [])
+
+    def test_edit_marks_only_cursor_device(self):
         conductor, engine, _, state, _ = make_conductor()
-        calls = []
-        engine.load = lambda s: calls.append(s)
         events = make_queue()
-        events.put(PadPressed(0, 0, 100))
         events.put(PadPressed(0, 1, 100))
         conductor.drain(events)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(engine.launches, [(0, 0.0)])
 
-    def test_out_of_bounds_pad_ignored(self):
+    def test_track1_encoder_sets_pulses_clamped(self):
         conductor, _, _, state, _ = make_conductor()
-        before = step0(state).on
-        conductor.handle(PadPressed(99, 0, 100))
-        self.assertEqual(step0(state).on, before)
+        clip = state.devices[0].clips[0]
+        conductor.handle(EncoderRotated("Track1 Encoder", 100))
+        self.assertEqual(clip.params["pulses"], clip.params["steps"])
+        conductor.handle(EncoderRotated("Track1 Encoder", -100))
+        self.assertEqual(clip.params["pulses"], 0)
 
-    def test_pad_on_device_without_clip_ignored(self):
+    def test_track2_encoder_sets_steps_and_clamps_pulses(self):
         conductor, _, _, state, _ = make_conductor()
-        conductor.handle(PadPressed(1, 0, 100))
-        self.assertIsNone(state.active_clip(state.devices[1]))
+        clip = state.devices[0].clips[0]
+        clip.params["pulses"] = 8
+        conductor.handle(EncoderRotated("Track2 Encoder", -4))
+        self.assertEqual(clip.params["steps"], 4)
+        self.assertEqual(clip.params["pulses"], 4)
 
-    def test_session_mode_mutes_device(self):
+    def test_swing_encoder_clamped(self):
         conductor, _, _, state, _ = make_conductor()
-        events = make_queue()
-        events.put(ButtonPressed("Session"))
-        conductor.drain(events)
-        conductor.handle(PadPressed(0, 3, 100))
-        self.assertTrue(state.devices[0].muted)
-        self.assertEqual(conductor.pad_color_name(0, 0), "dim")
+        clip = state.devices[0].clips[0]
+        conductor.handle(EncoderRotated("Swing Encoder", 500))
+        self.assertEqual(clip.swing, 100)
 
-    def test_note_button_switches_mode_back(self):
-        conductor, _, _, _, _ = make_conductor()
-        conductor.handle(ButtonPressed("Session"))
+    def test_new_adds_clip_in_next_free_row(self):
+        conductor, _, _, state, _ = make_conductor()
+        device = state.devices[0]
+        device.clips.append(Clip(col=0, row=6, params=default_euclid_params()))
         conductor.handle(ButtonPressed("Note"))
-        self.assertNotEqual(conductor.modes.current, SESSION)
+        conductor.handle(ButtonPressed("New"))
+        self.assertIsNotNone(device.clip_at(7))
+        self.assertEqual(conductor.cursor_row, 7)
 
+    def test_new_ignored_in_session_mode(self):
+        conductor, _, _, state, _ = make_conductor()
+        conductor.handle(ButtonPressed("Session"))
+        conductor.handle(ButtonPressed("New"))
+        self.assertEqual(len(state.devices[0].clips), 1)
+
+    def test_pad_color_marks_note_and_root(self):
+        conductor, _, _, state, _ = make_conductor()
+        conductor.handle(ButtonPressed("Note"))
+        device_color = state.devices[0].color
+        self.assertEqual(conductor.pad_color_name(0, 0), device_color)
+        self.assertEqual(conductor.pad_color_name(4, 7), "black")
+
+
+class TestSessionMode(unittest.TestCase):
+    def test_pad_on_idle_clip_launches_on_quantize(self):
+        conductor, engine, _, state, _ = make_conductor()
+        state.devices[0].clips.append(Clip(col=0, row=1, params=default_euclid_params()))
+        conductor.handle(ButtonPressed("Session"))
+        conductor.handle(PadPressed(0, 1, 100))
+        self.assertEqual(state.devices[0].active_row, 1)
+        self.assertEqual(engine.launches, [(0, 1.0)])
+
+    def test_pad_on_playing_clip_stops_device(self):
+        conductor, engine, _, state, _ = make_conductor()
+        conductor.handle(ButtonPressed("Session"))
+        conductor.handle(PadPressed(0, 0, 100))
+        self.assertIsNone(state.devices[0].active_row)
+        self.assertEqual(engine.launches[-1], (0, 1.0))
+
+    def test_pad_on_empty_slot_moves_cursor_only(self):
+        conductor, engine, _, state, _ = make_conductor()
+        conductor.handle(ButtonPressed("Session"))
+        conductor.handle(PadPressed(0, 5, 100))
+        self.assertEqual((conductor.cursor_device, conductor.cursor_row), (0, 5))
+        self.assertEqual(engine.launches, [])
+
+    def test_lower_row_selects_device(self):
+        conductor, _, _, _, _ = make_conductor()
+        conductor.handle(ButtonPressed("Lower Row 3"))
+        self.assertEqual(conductor.cursor_device, 2)
+
+    def test_quantize_button_launches_cursor_row(self):
+        conductor, engine, _, state, _ = make_conductor()
+        state.devices[1].clips.append(Clip(col=1, row=0, params=default_euclid_params()))
+        conductor.handle(ButtonPressed("Session"))
+        conductor.handle(ButtonPressed("1/8"))
+        self.assertEqual(state.devices[0].active_row, 0)
+        self.assertEqual(state.devices[1].active_row, 0)
+        self.assertEqual(sorted(engine.launches), [(0, 0.5), (1, 0.5)])
+
+    def test_session_pads_show_clip_states(self):
+        conductor, _, _, state, _ = make_conductor()
+        conductor.handle(ButtonPressed("Session"))
+        self.assertEqual(conductor.pad_color_name(0, 0), state.devices[0].color)
+        self.assertEqual(conductor.pad_color_name(0, 1), "black")
+
+    def test_session_pads_dim_when_idle(self):
+        conductor, _, _, state, _ = make_conductor()
+        state.devices[0].clips.append(Clip(col=0, row=3, params=default_euclid_params()))
+        conductor.handle(ButtonPressed("Session"))
+        self.assertEqual(conductor.pad_color_name(0, 3), "dim")
+
+
+class TestGlobalControls(unittest.TestCase):
     def test_tempo_encoder(self):
         conductor, engine, _, state, _ = make_conductor()
         start = state.tempo
@@ -103,6 +185,14 @@ class TestConductorIntents(unittest.TestCase):
         conductor, _, _, _, _ = make_conductor()
         conductor.handle(StepAdvanced(3))
         self.assertEqual(conductor.playhead, 3)
+
+    def test_drain_applies_each_edited_device_once(self):
+        conductor, engine, _, state, _ = make_conductor()
+        events = make_queue()
+        events.put(PadPressed(0, 0, 100))
+        events.put(PadPressed(0, 1, 100))
+        conductor.drain(events)
+        self.assertEqual(engine.launches, [(0, 0.0)])
 
     def test_refresh_pushes_only_changed_pads(self):
         conductor, _, transport, _, _ = make_conductor()
@@ -122,8 +212,6 @@ class TestConductorIntents(unittest.TestCase):
         self.assertEqual(transport.frames, frames)
         self.assertGreaterEqual(conductor.frames_dropped, 1)
 
-
-class TestConductorStop(unittest.TestCase):
     def test_stop_sends_all_notes_off(self):
         conductor, engine, _, _, out = make_conductor()
         engine.start()

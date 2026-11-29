@@ -64,7 +64,25 @@ EUCLID_DEFAULT_STEPS = 8
 EUCLID_DEFAULT_PULSES = 4
 EUCLID_DEFAULT_RATE = "1/16"
 EUCLID_DEFAULT_NOTES = (60, 62, 64, 65)
+EUCLID_MAX_STEPS = 16
 DEFAULT_VELOCITY = 100
+
+# Session launching. Quantize buttons are Push 2 button names (push2_python constants).
+QUANTIZE_BEATS = {
+    "1/32t": 1 / 12,
+    "1/32": 1 / 8,
+    "1/16t": 1 / 6,
+    "1/16": 1 / 4,
+    "1/8t": 1 / 3,
+    "1/8": 1 / 2,
+    "1/4t": 2 / 3,
+    "1/4": 1.0,
+}
+DEFAULT_LAUNCH_QUANTIZE_BEATS = 1.0
+
+# Note mode pad layout: pad (col, row) -> PAD_NOTE_BASE + col + PAD_NOTE_ROW_INTERVAL * row
+PAD_NOTE_BASE = 36
+PAD_NOTE_ROW_INTERVAL = 5
 
 # Local push2-python checkout. Override with PUSHGEN_PUSH2_PATH on other hosts.
 LOCAL_PUSH2_PATH = os.environ.get(

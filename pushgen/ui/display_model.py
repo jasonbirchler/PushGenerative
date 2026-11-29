@@ -41,7 +41,7 @@ def build_display_model(state, view_name: str, playhead: int | None) -> DisplayM
         state.name,
     )
     footer = tuple(
-        FooterCell(name=d.name, color=d.color, active=d.clip_at(d.active_row) is not None,
+        FooterCell(name=d.name, color=d.color, active=state.active_clip(d) is not None,
                    level=0)
         for d in state.devices
     )
