@@ -10,8 +10,8 @@ scope; this file only carries context that document does not.
   simple + isobar engines, diffed BGR565 renderer, 8-port MIDI fan-out, modes, tests).
 - Feature set is defined by `product_requirements.md`; delivery order is in
   `.kilo/plans/1795909473723-pushgen-feature-plan.md`. Implemented: M0 (foundations),
-  M1 (clock spike), M2 (Euclid), M3 (Session/Note wiring), M4 (display layout), and
-  M5 (Arp). Turing, Vector, and L-System are still stubs.
+  M1 (clock spike), M2 (Euclid), M3 (Session/Note wiring), M4 (display layout),
+  M5 (Arp), and M7 (Vector). Turing and L-System are still stubs.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
   RPi benchmarking (M14). Per-device routing and virtual ports are M9.
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
@@ -49,8 +49,8 @@ pushgen/core/state.py     ProjectState -> Device (color, channel, muted, active_
                           (sequencer key, params dict, swing); Euclid params live in Clip.params
 pushgen/core/views/       per-mode pad/encoder handlers (NoteView, SessionView); registry by mode
 pushgen/ui/controls.py    Push 2 control names used by views
-pushgen/sequencers/       Sequencer interface + registry; euclid.py and arp.py are
-                          implemented, turing/vector/lsystem are stubs for their lanes
+pushgen/sequencers/       Sequencer interface + registry; euclid.py, arp.py, and
+                          vector.py are implemented, turing/lsystem are stubs for their lanes
 pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
 pushgen/midi/output.py    DeviceSlot, MidiOutputManager, FanoutOutputDevice, Dummy

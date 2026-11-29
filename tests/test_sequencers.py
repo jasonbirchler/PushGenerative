@@ -13,7 +13,7 @@ class TestSequencerRegistry(unittest.TestCase):
 
     def test_stub_types_emit_nothing(self):
         state = ProjectState.default()
-        for key in ("turing", "vector", "lsystem"):
+        for key in ("turing", "lsystem"):
             clip = Clip(col=0, row=0, sequencer=key)
             device = Device(name="d", color="red")
             self.assertEqual(

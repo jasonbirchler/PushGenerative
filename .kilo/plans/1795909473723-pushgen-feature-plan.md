@@ -180,6 +180,9 @@ Acceptance: with a fixed seed, the register sequence is reproducible; "lock" (pr
 or 1) freezes the loop; every output note is in scale.
 
 ### M7 - Vector sequencer
+Status: implemented. `sequencers/vector.py` walks the 5x5 VictorVector grid on 16ths,
+moves by each cell's clock/move vectors, captures a fixed lane, and snaps output to the
+project scale. The 5x5 cells map to Push pads (col, row) 2..6.
 Work: `sequencers/vector.py`, port of VictorVector. Its 8x8 pad layout maps directly to the
 Push pads.
 
