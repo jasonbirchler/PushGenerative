@@ -279,7 +279,7 @@ maturity, architecture, and timing tooling.
 | D8 | Process model | **Single in-process app** / PTA-style modules | **Single process** |
 | D9 | Timing guarantee | **Low-jitter ~1 ms** / sample-accurate | **Low-jitter, not sample-accurate** |
 | D10 | Platform target | **macOS dev + Linux/RPi deploy** / macOS only | **Both; RPi sets the perf budget** |
-
+| D11 | Clip launch/stop (M1 gate, PASS) | **Named isobar track + `schedule(name=, replace=True, quantize=N)`; stop = quantized update to a rest pattern** / stop-clear-restart / own scheduler | **Named quantized updates** (`pushgen/engine/isobar_clock.py`, `tests/test_isobar_clock_spike.py`) |
 ## 11. Open questions (resolve during planning)
 
 1. Confirm D1/D2: default engine is **isobar (MIT)**. Revisit only if higher-level

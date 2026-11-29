@@ -84,6 +84,9 @@ Acceptance:
 - Every pad (0-7, 0-7) maps to a visible, editable step for the Euclid clip.
 
 ### M1 - Clock and clip launch spike (serial, go/no-go gate)
+Status: PASS (decision D11 in architecture.md). Driven deterministically via `Timeline.tick()`
+over 120 beats (60 s at 120 BPM); no wall-clock soak run yet, and the real Clock thread and
+rtmidi path are not exercised. Wiring into `IsobarEngine` happens in M2.
 Work: prototype with isobar `Timeline` and `DummyOutputDevice` only (no Push). Use named
 tracks (`schedule(name="device-N", replace=True, quantize=N)`) for every launch, not
 stop/clear/restart:
