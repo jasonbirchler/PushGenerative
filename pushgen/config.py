@@ -47,13 +47,24 @@ DEVICE_COLORS = [
 
 # Sequencer areas (PRD-derived values only; lanes add their own blocks)
 EUCLID_PULSES = tuple(range(1, 10))
-RATE_LABELS = ("1/16", "1/8", "1/4", "1/2", "1", "2", "4", "8")
+RATE_DIVISIONS = {
+    "1/16": 1,
+    "1/8": 2,
+    "1/4": 4,
+    "1/2": 8,
+    "1": 16,
+    "2": 32,
+    "4": 64,
+    "8": 128,
+}
 ARP_DIRECTIONS = ("up", "down", "updown")
 ARP_OCTAVES = (1, 2, 3, 4)
 
-# Euclid default clip note seeding
-EUCLID_BASE_NOTE = 48
-EUCLID_NOTE_SPREAD = 2
+EUCLID_DEFAULT_STEPS = 8
+EUCLID_DEFAULT_PULSES = 4
+EUCLID_DEFAULT_RATE = "1/16"
+EUCLID_DEFAULT_NOTES = (60, 62, 64, 65)
+DEFAULT_VELOCITY = 100
 
 # Local push2-python checkout. Override with PUSHGEN_PUSH2_PATH on other hosts.
 LOCAL_PUSH2_PATH = os.environ.get(

@@ -1,7 +1,7 @@
 """Dependency-free fallback engine: a tiny deterministic scheduler thread.
 
 Used by default for tests and dry-run, and as the fallback if isobar is not
-installed. Implements Euclidean triggers with per-step probability and gate.
+installed. Emits notes from each device's active clip via the sequencer registry.
 The scheduler thread never touches state or the UI: it emits MIDI to the output
 device and posts StepAdvanced events to the shared queue.
 """
@@ -15,24 +15,10 @@ import time
 from ..config import GATE_SECONDS, NUM_STEPS
 from ..core.events import StepAdvanced
 from ..sequencers import get_sequencer
+from ..sequencers.euclid import euclidean
 from .adapter import EngineAdapter
 
-
-def euclidean(pulses: int, steps: int) -> list[int]:
-    """Evenly distribute `pulses` over `steps` (Bresenham) -> list of 0/1."""
-    if steps <= 0:
-        return []
-    pulses = max(0, min(pulses, steps))
-    pattern: list[int] = []
-    bucket = 0
-    for _ in range(steps):
-        bucket += pulses
-        if bucket >= steps:
-            bucket -= steps
-            pattern.append(1)
-        else:
-            pattern.append(0)
-    return pattern
+__all__ = ["SimpleEngine", "euclidean"]
 
 
 class SimpleEngine(EngineAdapter):
@@ -110,7 +96,7 @@ class SimpleEngine(EngineAdapter):
             if device.muted or clip is None:
                 continue
             sequencer = get_sequencer(clip.sequencer)
-            for out in sequencer.notes(clip, step, device, self._rng):
+            for out in sequencer.notes(clip, step, device, self.state, self._rng):
                 self.output.note_on(note=out.note, velocity=out.velocity, channel=out.channel)
                 self._gate_until.append((now + GATE_SECONDS, out.note, out.channel))
 

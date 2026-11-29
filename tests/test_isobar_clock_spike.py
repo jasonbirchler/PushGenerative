@@ -88,7 +88,7 @@ class TestQuantizedLaunch(unittest.TestCase):
         clock, out = make_clock()
         clock.launch("a", [60, 62, 64, 65], channel=0)
         run_to(clock, 2.0)
-        clock.stop("a", quantize=4.0)
+        clock.stop_lane("a", quantize=4.0)
         run_to(clock, 10.0)
         after = [t for _, t, n, _ in ons(out) if t >= 4.0 - EPS]
         self.assertEqual(after, [])
@@ -116,8 +116,8 @@ class TestQuantizedLaunch(unittest.TestCase):
         clock.launch("a", [60, 62, 64, 65], channel=0)
         clock.launch("b", [36, 38, 40], channel=1)
         run_to(clock, 120.0)
-        clock.stop("a", quantize=4.0)
-        clock.stop("b", quantize=4.0)
+        clock.stop_lane("a", quantize=4.0)
+        clock.stop_lane("b", quantize=4.0)
         run_to(clock, 130.0)
         a_on = [t for _, t, n, ch in ons(out) if ch == 0]
         self.assertTrue(a_on)

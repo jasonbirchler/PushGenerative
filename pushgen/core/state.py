@@ -13,8 +13,10 @@ from ..config import (
     DEFAULT_SCALE,
     DEFAULT_TEMPO,
     DEVICE_COLORS,
-    EUCLID_BASE_NOTE,
-    EUCLID_NOTE_SPREAD,
+    EUCLID_DEFAULT_NOTES,
+    EUCLID_DEFAULT_PULSES,
+    EUCLID_DEFAULT_RATE,
+    EUCLID_DEFAULT_STEPS,
     NUM_DEVICES,
     NUM_STEPS,
 )
@@ -35,6 +37,7 @@ class Clip:
     sequencer: str = "euclid"
     length_bars: int = 1
     swing: int = 0
+    params: dict = field(default_factory=dict)
     steps: list[Step] = field(default_factory=list)
 
 
@@ -90,8 +93,20 @@ def _default_euclid_clip(col: int, row: int) -> Clip:
     steps = [
         Step(
             on=j in on_steps,
-            note=EUCLID_BASE_NOTE + EUCLID_NOTE_SPREAD * col + (j % 12),
+            note=EUCLID_DEFAULT_NOTES[0],
         )
         for j in range(NUM_STEPS)
     ]
-    return Clip(col=col, row=row, sequencer="euclid", steps=steps)
+    return Clip(
+        col=col,
+        row=row,
+        sequencer="euclid",
+        params={
+            "type": "lead",
+            "steps": EUCLID_DEFAULT_STEPS,
+            "pulses": EUCLID_DEFAULT_PULSES,
+            "rate": EUCLID_DEFAULT_RATE,
+            "notes": list(EUCLID_DEFAULT_NOTES),
+        },
+        steps=steps,
+    )

@@ -1,17 +1,16 @@
 """isobar-backed engine. Thin adapter: the UI stays engine-agnostic.
 
-isobar owns the clock (Timeline) and emits events to the OutputDevice we hand
-it (typically the 8-port FanoutOutputDevice). Patterns are rebuilt from state on
-`load()`. Rebuilding while the timeline is playing stops the timeline first so
-tracks are not double-scheduled.
+The clock (IsobarClock) owns one named isobar track per sequencer lane. `load()` syncs
+the tracks to the state: lanes are launched or replaced, lanes that no longer exist are
+removed, and muted or clip-less devices are silenced.
 """
 
 from __future__ import annotations
 
-import isobar as iso
-
 from ..config import NUM_STEPS, STEP_BEATS
+from ..sequencers import get_sequencer
 from .adapter import EngineAdapter
+from .isobar_clock import IsobarClock
 
 
 class IsobarEngine(EngineAdapter):
@@ -20,71 +19,67 @@ class IsobarEngine(EngineAdapter):
         self.output = output
         self.events = events
         self.tempo = 120
-        self.timeline = None
+        self.clock: IsobarClock | None = None
         self.on_step = None
+
+    @property
+    def timeline(self):
+        return self.clock.timeline if self.clock is not None else None
 
     def set_output(self, output_device) -> None:
         self.output = output_device
-        if self.timeline is not None:
-            self.timeline.set_output_device(output_device)
+        if self.clock is not None:
+            self.clock.set_output(output_device)
 
     def set_tempo(self, bpm: float) -> None:
         self.tempo = max(1.0, float(bpm))
-        if self.timeline is not None:
-            self.timeline.set_tempo(self.tempo)
+        if self.clock is not None:
+            self.clock.set_tempo(self.tempo)
 
     def load(self, state) -> None:
         self.state = state
         if state is not None:
             self.tempo = state.tempo
-        self._rebuild()
+        self._sync()
 
-    def _rebuild(self) -> None:
-        was_running = self.timeline is not None and self.timeline.is_running
-        if was_running:
-            self.timeline.stop()
+    def _ensure_clock(self) -> IsobarClock:
+        if self.clock is None:
+            self.clock = IsobarClock(self.tempo, self.output)
+        return self.clock
 
-        if self.timeline is None:
-            self.timeline = iso.Timeline(self.tempo, output_device=self.output)
-        else:
-            self.timeline.clear()
-            self.timeline.set_tempo(self.tempo)
-
+    def _sync(self) -> None:
+        clock = self._ensure_clock()
+        clock.set_tempo(self.tempo)
+        wanted: set[str] = set()
         if self.state is not None:
-            for device in self.state.devices:
+            for index, device in enumerate(self.state.devices):
                 clip = self.state.active_clip(device)
-                if device.muted or clip is None or not clip.steps:
+                if device.muted or clip is None:
                     continue
-                notes = [s.note if s.on else None for s in clip.steps]
-                pattern = iso.PLoop(iso.PSequence(notes))
-                self.timeline.schedule(
-                    {
-                        "note": pattern,
-                        "duration": STEP_BEATS,
-                        "channel": device.channel,
-                        "amplitude": iso.PSequence(
-                            [s.velocity for s in clip.steps] or [100]
-                        ),
-                    }
-                )
-
-        if was_running:
-            self.timeline.start()
+                for lane in get_sequencer(clip.sequencer).lanes(clip, device, self.state):
+                    key = f"{index}:{lane.name}"
+                    wanted.add(key)
+                    clock.launch(
+                        key,
+                        lane.notes,
+                        channel=lane.channel,
+                        step_beats=lane.step_beats,
+                        velocity=lane.velocity,
+                    )
+        for key in clock.keys() - wanted:
+            clock.remove(key)
 
     def current_step(self):
-        if self.timeline is None or not self.timeline.is_running:
+        if self.clock is None or not self.clock.running:
             return None
         try:
-            return int(self.timeline.current_time / STEP_BEATS) % max(1, NUM_STEPS)
+            return int(self.clock.beat / STEP_BEATS) % max(1, NUM_STEPS)
         except Exception:
             return None
 
     def start(self) -> None:
-        if self.timeline is None:
-            self._rebuild()
-        if not self.timeline.is_running:
-            self.timeline.start()
+        self._ensure_clock().start()
 
     def stop(self) -> None:
-        if self.timeline is not None and self.timeline.is_running:
-            self.timeline.stop()
+        if self.clock is not None:
+            self.clock.stop()

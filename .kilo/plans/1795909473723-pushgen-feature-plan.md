@@ -109,6 +109,9 @@ Acceptance:
 - 60 s soak: no stuck notes at stop.
 
 ### M2 - Euclidean sequencer, engine-only
+Status: implemented. Lead and rhythm lanes in `sequencers/euclid.py`; `IsobarEngine` launches
+one named track per lane via `IsobarClock`; scale lock in `core/scale.py`. Swing is stored
+on the clip but not yet applied to timing; playhead is the 16th-note index.
 Work: `sequencers/euclid.py` with lead and rhythm types. Lead = monophonic, one pattern.
 Rhythm = up to 8 patterns, each with its own note and channel. Parameters: type, pattern
 (1-9 pulses), rate (1/16..8), length, swing. Implemented as isobar patterns per M1. Swing is applied from `ENCODER_SWING_ENCODER`

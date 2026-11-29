@@ -86,8 +86,9 @@ tests/                    per-module unittest classes, run via pytest
   Playhead: `IsobarEngine.current_step()` divides `timeline.current_time` (beats) by
   `STEP_BEATS`; keep this in sync with the event duration.
 - isobar `Track` params use `"channel"` (EVENT_CHANNEL); the engine sets it from the device.
-- isobar rebuilds must stop the running timeline before `clear()`/re-schedule, then restart,
-  or tracks double-schedule. isobar emits `numpy` ints for note numbers; do not assume `int`.
+- isobar rebuilds must not `clear()`/re-schedule the timeline. `IsobarClock` (`engine/isobar_clock.py`)
+  keeps one named track per sequencer lane: relaunch and stop are named quantized updates,
+  removal is `unschedule`. isobar emits `numpy` ints for note numbers; do not assume `int`.
 - `FanoutOutputDevice` subclasses isobar's `OutputDevice` but overrides `all_notes_off` to
   target active notes + CC123 instead of 16x128 note-offs.
 - Routing model v0: broadcast every event to all present/enabled slots, differentiated by
