@@ -267,6 +267,10 @@ Acceptance: converter is idempotent (second run gives byte-identical output). A 
 no mapping shows generic CC numbers. Runtime does not touch the network or the CSV.
 
 ### M13 - Persistence (last, per P4)
+Status: implemented. `pushgen/core/persist.py` writes versioned project and settings JSON
+(CC values use string keys on disk); the app loads them on start and saves on a clean exit,
+and dry-run bypasses disk. Project and settings live under `$PUSHGEN_DATA_DIR`
+(default `~/.config/pushgen/`).
 Work: versioned JSON project file, settings file (`BUTTON_SETUP` "open last project or
 blank"), and a blank-project default on first run. Migrate the in-memory model to the saved
 schema.

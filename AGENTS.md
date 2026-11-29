@@ -14,13 +14,17 @@ scope; this file only carries context that document does not.
   M5 (Arp), M7 (Vector), M8 (L-System), M9 (devices, per-device routing, virtual ports),
   M10 (Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging, scale re-quantize),
   M11 (tempo 0.1-BPM with shift, tap tempo, play/stop toggle, shift, PRD button
-  color table), and M12 (device CC mappings: converter, vendored JSON, Device view CC
-  sending, generic fallback). Turing is still a stub.
+  color table), M12 (device CC mappings: converter, vendored JSON, Device view CC
+  sending, generic fallback), and M13 (versioned JSON project + global settings,
+  blank/default fallback on first run or corrupt file). Turing is still a stub.
 - M12 data: `tools/convert_midi_guide.py` vendors `<Manufacturer>/<Device>.csv` from a local
   Pencil Research checkout into `pushgen/data/midi_guide/*.json` (CC-BY-SA-4.0, see the
   NOTICE there). Runtime loads only the JSON via `pushgen/midi/guide.py`.
-- Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
-  RPi benchmarking (M14), and Device CC paging beyond the first six parameters.
+- M13 data: project and settings JSON live under `$PUSHGEN_DATA_DIR` (default
+  `~/.config/pushgen/`); see `pushgen/core/persist.py`. The app loads on start and saves on
+  a clean exit; dry-run never touches these files.
+- Explicitly deferred: external MIDI-clock follow (out of scope v1), RPi benchmarking
+  (M14), and Device CC paging beyond the first six parameters.
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - `main` has no commits yet (initial skeleton was uncommitted). Do not commit unless asked.
 
@@ -54,6 +58,7 @@ pushgen/core/events.py    Event dataclasses + make_queue/drain_into
 pushgen/core/conductor.py only writer of state and only caller of transport/push; holds the cursor
 pushgen/core/state.py     ProjectState -> Device (color, channel, port slot, muted, active_row)
                           -> Clip (sequencer key, params dict, swing); Euclid params live in Clip.params
+pushgen/core/persist.py   versioned project/settings JSON (M13): load/save, blank fallback
 pushgen/core/views/       per-mode handlers: NoteView, SessionView, AddDeviceView,
                           MixerView, ClipView, DeviceView, SetupView, ScaleView
 pushgen/ui/controls.py    Push 2 control names used by views
