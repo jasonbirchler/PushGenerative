@@ -33,3 +33,13 @@ class AddDeviceView(View):
 
     def pad_color(self, conductor, i: int, j: int) -> str:
         return "black"
+
+    def header_cells(self, conductor) -> tuple:
+        return ()
+
+    def title(self, conductor) -> str:
+        color = DEVICE_COLORS[conductor.add_device_color_index % len(DEVICE_COLORS)]
+        return f"Add Device: {color}"
+
+    def info_lines(self, conductor) -> tuple[str, ...]:
+        return conductor.add_device_lines()

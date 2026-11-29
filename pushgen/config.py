@@ -156,6 +156,17 @@ DEFAULT_LAUNCH_QUANTIZE_BEATS = 1.0
 PAD_NOTE_BASE = 36
 PAD_NOTE_ROW_INTERVAL = 5
 
+# Views and paging (M10). Long-press threshold for the momentary hold of
+# Mix/Clip/Device; a shorter press toggles the view instead.
+HOLD_SECONDS = 0.4
+CC_VOLUME = 7
+DEFAULT_VOLUME = 100
+MIN_VOLUME = 0
+MAX_VOLUME = 127
+MIN_CHANNEL = 0
+MAX_CHANNEL = 15
+PAGE_SIZE = 8
+
 # Local push2-python checkout. Override with PUSHGEN_PUSH2_PATH on other hosts.
 LOCAL_PUSH2_PATH = os.environ.get(
     "PUSHGEN_PUSH2_PATH", "/Users/jason/workspace/push2-python"

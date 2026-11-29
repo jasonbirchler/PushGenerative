@@ -12,6 +12,7 @@ from ..config import (
     DEFAULT_ROOT,
     DEFAULT_SCALE,
     DEFAULT_TEMPO,
+    DEFAULT_VOLUME,
     DEVICE_COLORS,
     EUCLID_DEFAULT_NOTES,
     EUCLID_DEFAULT_PULSES,
@@ -49,6 +50,7 @@ class Device:
     channel: int = 0
     port: int | None = None
     muted: bool = False
+    volume: int = DEFAULT_VOLUME
     active_row: int | None = None
     clips: list[Clip] = field(default_factory=list)
 
@@ -74,6 +76,8 @@ class ProjectState:
     tempo: int = DEFAULT_TEMPO
     scale: str = DEFAULT_SCALE
     root: int = DEFAULT_ROOT
+    master_volume: int = DEFAULT_VOLUME
+    open_last_project: bool = True
     devices: list[Device] = field(default_factory=list)
 
     def device(self, col: int) -> Device | None:

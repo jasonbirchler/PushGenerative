@@ -213,6 +213,12 @@ Acceptance:
 - A generic device appears as a port selectable by a DAW on macOS.
 
 ### M10 - Views and paging
+Status: implemented. Mode manager is a base mode (Note/Session) plus one overlay view.
+Mixer/Clip/Device are sticky when tapped and momentary when held (`HOLD_SECONDS`);
+Setup/Scale are plain toggles. Mixer sends CC7 per device and master CC7 to all. Clip
+reuses the Euclid encoder map; Device edits channel/color; Setup edits the open-last/
+blank startup setting; Scale edits root/scale and re-quantizes every device. Header pages
+(PAGE_SIZE) are navigated with Page Left/Right and the master encoder (except Mixer).
 Work: the remaining views from the PRD on the view registry:
 - Mixer (`BUTTON_MIX`): per-device CC7, master encoder = CC7 to all.
 - Clip View (`BUTTON_CLIP`), Device View (`BUTTON_DEVICE`).

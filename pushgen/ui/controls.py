@@ -8,8 +8,19 @@ PLAY_BUTTON = "Play"
 STOP_BUTTON = "Stop"
 NEW_BUTTON = "New"
 ADD_DEVICE_BUTTON = "Add Device"
+MIX_BUTTON = "Mix"
+CLIP_BUTTON = "Clip"
+DEVICE_BUTTON = "Device"
+SETUP_BUTTON = "Setup"
+SCALE_BUTTON = "Scale"
+PAGE_LEFT_BUTTON = "Page Left"
+PAGE_RIGHT_BUTTON = "Page Right"
 TEMPO_ENCODER = "Tempo Encoder"
 SWING_ENCODER = "Swing Encoder"
+MASTER_ENCODER = "Master Encoder"
+
+# Mix/Clip/Device are momentary when held and sticky when tapped (PRD view toggles).
+HOLD_VIEW_BUTTONS = (MIX_BUTTON, CLIP_BUTTON, DEVICE_BUTTON)
 
 LOWER_ROW_BUTTONS = tuple(f"Lower Row {n}" for n in range(1, 9))
 TRACK_ENCODERS = tuple(f"Track{n} Encoder" for n in range(1, 9))

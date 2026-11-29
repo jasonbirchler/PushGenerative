@@ -13,7 +13,8 @@ scope; this file only carries context that document does not.
   Project/Device/Clip model, sequencer registry (Euclid reference, four stubs), view
   registry, DisplayModel contract. M8 (L-System) is implemented in this lane; arp,
   turing, and vector remain stubs until their lanes land. M9 (devices, per-device routing,
-  virtual ports) is implemented in this lane.
+  virtual ports) and M10 (Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging,
+  scale re-quantize) are implemented in this lane.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
   RPi benchmarking (M14).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
@@ -49,7 +50,8 @@ pushgen/core/events.py    Event dataclasses + make_queue/drain_into
 pushgen/core/conductor.py only writer of state and only caller of transport/push; holds the cursor
 pushgen/core/state.py     ProjectState -> Device (color, channel, port slot, muted, active_row)
                           -> Clip (sequencer key, params dict, swing); Euclid params live in Clip.params
-pushgen/core/views/       per-mode pad/encoder handlers (NoteView, SessionView, AddDeviceView)
+pushgen/core/views/       per-mode handlers: NoteView, SessionView, AddDeviceView,
+                          MixerView, ClipView, DeviceView, SetupView, ScaleView
 pushgen/ui/controls.py    Push 2 control names used by views
 pushgen/sequencers/       Sequencer interface + registry; euclid.py is the reference,
                           lsystem.py is implemented, arp/turing/vector are stubs for their lanes

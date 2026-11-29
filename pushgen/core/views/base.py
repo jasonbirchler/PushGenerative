@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ...ui.display_model import HeaderCell
+
 
 class View:
     name: str = ""
@@ -12,3 +14,15 @@ class View:
 
     def pad_color(self, conductor, i: int, j: int) -> str:
         return "black"
+
+    def header_cells(self, conductor) -> tuple[HeaderCell, ...] | None:
+        """Header cells for this view, or None to show the active clip's parameters."""
+        return None
+
+    def title(self, conductor) -> str | None:
+        """Page title for the display center, or None for the default view name."""
+        return None
+
+    def info_lines(self, conductor) -> tuple[str, ...] | None:
+        """Main-panel info lines, or None for the default project info."""
+        return None

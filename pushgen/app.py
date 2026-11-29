@@ -85,6 +85,7 @@ def main(argv=None) -> int:
     transport.on_pad(router.pad_pressed)
     transport.on_pad_released(router.pad_released)
     transport.on_button(router.button_pressed)
+    transport.on_button_released(router.button_released)
     transport.on_encoder(router.encoder_rotated)
 
     engine.load(state)
