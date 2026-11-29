@@ -42,7 +42,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pushgen")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--simulator", action="store_true")
-    ap.add_argument("--engine", choices=["simple", "isobar"], default="simple")
+    ap.add_argument("--engine", choices=["simple", "isobar"], default="isobar")
     ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("--use-user-port", action="store_true")
     ap.add_argument("--devices", nargs="*", default=None)
