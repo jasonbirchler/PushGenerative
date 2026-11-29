@@ -18,6 +18,30 @@ DISPLAY_FPS = 30
 HOTPLUG_INTERVAL_SECONDS = 2.0
 GATE_SECONDS = 0.12
 
+# Tempo and transport (M11). Encoder step is 1 BPM, or 0.1 BPM while Shift is held.
+TEMPO_STEP = 1.0
+TEMPO_STEP_FINE = 0.1
+# Tap tempo averages the last N taps; a gap longer than the timeout restarts.
+TAP_MAX_TAPS = 4
+TAP_TIMEOUT_SECONDS = 2.0
+
+# Push 2 button LED states (PRD button color table).
+BUTTON_OFF = "black"
+BUTTON_AVAILABLE = "light_gray"
+BUTTON_ACTIVE = "white"  # active state for B&W buttons
+# Device palette name -> push2-python RGB color name (push lacks cyan/magenta).
+PUSH_BUTTON_COLORS = {
+    "black": "black",
+    "white": "white",
+    "red": "red",
+    "green": "green",
+    "blue": "blue",
+    "yellow": "yellow",
+    "orange": "orange",
+    "cyan": "turquoise",
+    "magenta": "pink",
+}
+
 # Project defaults
 DEFAULT_ROOT = 0
 DEFAULT_SCALE = "major"

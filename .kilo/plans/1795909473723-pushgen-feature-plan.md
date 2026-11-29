@@ -230,6 +230,12 @@ Acceptance: each view's encoder-to-parameter map is table-tested. Long-press hol
 back to the previous view. Scale change re-quantizes all clips without a stuck note.
 
 ### M11 - Tempo and transport polish
+Status: implemented. `ENCODER_TEMPO` steps 1 BPM, or 0.1 BPM with shift (rounded, clamped to
+`MIN_TEMPO`/`MAX_TEMPO`); `ProjectState.tempo` is a float and the display uses
+`format_tempo`. Tap tempo averages the last up-to-4 taps (gap > `TAP_TIMEOUT_SECONDS`
+restarts). Play toggles start/stop, Stop always stops (`Conductor.playing`), Shift toggles.
+`Conductor.button_colors()` maps the PRD table and is diff-pushed in `refresh`; Record/Mute/
+Solo are wired as state flags (Mute toggles the cursor device; Record/Solo are visual only).
 Work: `ENCODER_TEMPO` (1 BPM, 0.1 BPM with shift), `BUTTON_TAP_TEMPO`, `BUTTON_PLAY` /
 `BUTTON_STOP` semantics, `BUTTON_SHIFT` gating. Color states per PRD (play = green,
 record = red, mute = blue, solo = yellow, lower row = track color).

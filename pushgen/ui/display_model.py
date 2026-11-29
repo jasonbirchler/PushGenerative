@@ -69,6 +69,12 @@ def _fill(value, maximum: int) -> int:
         return 0
 
 
+def format_tempo(tempo) -> str:
+    """Whole BPM as an integer, otherwise one decimal (tempo is 0.1-BPM precise)."""
+    tempo = float(tempo)
+    return f"{tempo:.0f}" if tempo == int(tempo) else f"{tempo:.1f}"
+
+
 def build_display_model(
     state,
     view_name: str,
@@ -80,7 +86,7 @@ def build_display_model(
 ) -> DisplayModel:
     root = _NOTE_NAMES[state.root % 12]
     info = info_lines or (
-        f"Tempo {state.tempo}",
+        f"Tempo {format_tempo(state.tempo)}",
         f"Root {root}",
         f"Scale {state.scale.title()}",
         state.name,

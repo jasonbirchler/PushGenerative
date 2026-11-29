@@ -18,6 +18,9 @@ from __future__ import annotations
 import time
 
 from ..config import (
+    BUTTON_ACTIVE,
+    BUTTON_AVAILABLE,
+    BUTTON_OFF,
     CC_VOLUME,
     DEFAULT_LAUNCH_QUANTIZE_BEATS,
     DEVICE_COLORS,
@@ -28,7 +31,12 @@ from ..config import (
     NUM_DEVICES,
     PAGE_SIZE,
     PALETTE,
+    PUSH_BUTTON_COLORS,
     QUANTIZE_BEATS,
+    TAP_MAX_TAPS,
+    TAP_TIMEOUT_SECONDS,
+    TEMPO_STEP,
+    TEMPO_STEP_FINE,
 )
 from ..core.events import (
     ButtonPressed,
@@ -53,16 +61,21 @@ from ..ui.controls import (
     LOWER_ROW_BUTTONS,
     MASTER_ENCODER,
     MIX_BUTTON,
+    MUTE_BUTTON,
     NEW_BUTTON,
     NOTE_BUTTON,
     PAGE_LEFT_BUTTON,
     PAGE_RIGHT_BUTTON,
     PLAY_BUTTON,
     QUANTIZE_BUTTONS,
+    RECORD_BUTTON,
     SCALE_BUTTON,
     SESSION_BUTTON,
     SETUP_BUTTON,
+    SHIFT_BUTTON,
+    SOLO_BUTTON,
     STOP_BUTTON,
+    TAP_TEMPO_BUTTON,
     TEMPO_ENCODER,
 )
 from ..ui.display_model import build_display_model
@@ -108,9 +121,17 @@ class Conductor:
         self.add_device_color_index = 0
         self.page = 0
 
+        # Transport / tempo state (M11).
+        self.playing = False
+        self.recording = False
+        self.solo = False
+        self.shift = False
+        self._taps: list[float] = []
+
         self._dirty = True
         self._dirty_devices: set[int] = set()
         self._last_pads = [[None] * GRID for _ in range(GRID)]
+        self._last_buttons: dict[str, str] = {}
         self._press_at: dict[str, float] = {}
         self._press_was_toggled: dict[str, bool] = {}
         self._toggled_view: str | None = None
@@ -334,7 +355,19 @@ class Conductor:
 
     def on_button(self, name: str, at: float | None = None) -> None:
         now = time.monotonic() if at is None else at
-        if name == NOTE_BUTTON:
+        if name == SHIFT_BUTTON:
+            self.shift = not self.shift
+        elif name == TAP_TEMPO_BUTTON:
+            self.tap_tempo(now)
+        elif name == RECORD_BUTTON:
+            self.recording = not self.recording  # ponytail: visual state only
+        elif name == MUTE_BUTTON:
+            device = self.cursor_device_obj()
+            if device is not None:
+                device.muted = not device.muted
+        elif name == SOLO_BUTTON:
+            self.solo = not self.solo  # ponytail: visual state only
+        elif name == NOTE_BUTTON:
             self._set_base(NOTE)
         elif name == SESSION_BUTTON:
             self._set_base(SESSION)
@@ -362,9 +395,15 @@ class Conductor:
         elif name == PAGE_RIGHT_BUTTON:
             self.change_page(1)
         elif name == PLAY_BUTTON:
-            self.engine.start()
+            if self.playing:
+                self.engine.stop()
+                self.playing = False
+            else:
+                self.engine.start()
+                self.playing = True
         elif name == STOP_BUTTON:
             self.engine.stop()
+            self.playing = False
         elif name in LOWER_ROW_BUTTONS:
             if self.modes.current == ADD_DEVICE:
                 self.confirm_add_device()
@@ -391,9 +430,27 @@ class Conductor:
             self._dirty = True
         return self.page
 
+    def tap_tempo(self, at: float | None = None) -> None:
+        """Set tempo from the average of the last few taps (spread over intervals)."""
+        now = time.monotonic() if at is None else at
+        if self._taps and now - self._taps[-1] > TAP_TIMEOUT_SECONDS:
+            self._taps.clear()
+        self._taps.append(now)
+        self._taps = self._taps[-TAP_MAX_TAPS:]
+        if len(self._taps) < 2:
+            return
+        average = (self._taps[-1] - self._taps[0]) / (len(self._taps) - 1)
+        if average <= 0:
+            return
+        tempo = round(max(MIN_TEMPO, min(MAX_TEMPO, 60.0 / average)), 1)
+        self.state.tempo = tempo
+        self.engine.set_tempo(tempo)
+        self._dirty = True
+
     def on_encoder(self, name: str, delta: int) -> None:
         if name == TEMPO_ENCODER:
-            tempo = max(MIN_TEMPO, min(MAX_TEMPO, self.state.tempo + delta))
+            step = TEMPO_STEP_FINE if self.shift else TEMPO_STEP
+            tempo = round(max(MIN_TEMPO, min(MAX_TEMPO, self.state.tempo + delta * step)), 1)
             if tempo == self.state.tempo:
                 return
             self.state.tempo = tempo
@@ -422,6 +479,35 @@ class Conductor:
             for i in range(GRID)
         ]
 
+    def button_colors(self) -> dict[str, str]:
+        """Button LED colors per the PRD state table (off / available / active)."""
+        current = self.modes.current
+        active, available, off = BUTTON_ACTIVE, BUTTON_AVAILABLE, BUTTON_OFF
+        any_muted = any(device.muted for device in self.state.devices)
+        colors = {
+            PLAY_BUTTON: "green" if self.playing else available,
+            STOP_BUTTON: available if self.playing else off,
+            RECORD_BUTTON: "red" if self.recording else available,
+            MUTE_BUTTON: "blue" if any_muted else available,
+            SOLO_BUTTON: "yellow" if self.solo else available,
+            SHIFT_BUTTON: active if self.shift else available,
+            TAP_TEMPO_BUTTON: available,
+            NOTE_BUTTON: active if current == NOTE else available,
+            SESSION_BUTTON: active if current == SESSION else available,
+            ADD_DEVICE_BUTTON: active if current == ADD_DEVICE else available,
+            MIX_BUTTON: active if current == MIXER else available,
+            CLIP_BUTTON: active if current == CLIP else available,
+            DEVICE_BUTTON: active if current == DEVICE else available,
+            SETUP_BUTTON: active if current == SETUP else available,
+            SCALE_BUTTON: active if current == SCALE else available,
+        }
+        for index, name in enumerate(LOWER_ROW_BUTTONS):
+            device = self.state.device(index)
+            colors[name] = (
+                PUSH_BUTTON_COLORS.get(device.color, off) if device else off
+            )
+        return colors
+
     def refresh(self) -> bool:
         """Render/push at most one frame per tick. Returns True if a frame went out."""
         step = self.engine.current_step()
@@ -436,6 +522,11 @@ class Conductor:
                 if name != self._last_pads[i][j]:
                     self.transport.set_pad_color(i, j, name)
                     self._last_pads[i][j] = name
+
+        for name, color in self.button_colors().items():
+            if self._last_buttons.get(name) != color:
+                self.transport.set_button_color(name, color)
+                self._last_buttons[name] = color
 
         view = view_for(self.modes.current)
         header = view.header_cells(self)

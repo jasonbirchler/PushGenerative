@@ -90,6 +90,7 @@ def main(argv=None) -> int:
 
     engine.load(state)
     engine.start()
+    conductor.playing = True
     conductor.refresh()
 
     frame_dt = 1.0 / DISPLAY_FPS

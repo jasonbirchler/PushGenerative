@@ -73,7 +73,7 @@ class Device:
 @dataclass
 class ProjectState:
     name: str = "Untitled"
-    tempo: int = DEFAULT_TEMPO
+    tempo: float = DEFAULT_TEMPO
     scale: str = DEFAULT_SCALE
     root: int = DEFAULT_ROOT
     master_volume: int = DEFAULT_VOLUME

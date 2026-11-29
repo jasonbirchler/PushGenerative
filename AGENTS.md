@@ -14,7 +14,8 @@ scope; this file only carries context that document does not.
   registry, DisplayModel contract. M8 (L-System) is implemented in this lane; arp,
   turing, and vector remain stubs until their lanes land. M9 (devices, per-device routing,
   virtual ports) and M10 (Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging,
-  scale re-quantize) are implemented in this lane.
+  scale re-quantize) are implemented in this lane. M11 (tempo 0.1-BPM with shift, tap
+  tempo, play/stop toggle, shift, PRD button color table) is implemented in this lane.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
   RPi benchmarking (M14).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
