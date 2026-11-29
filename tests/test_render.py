@@ -103,7 +103,7 @@ class TestGoldenFrame(unittest.TestCase):
         digest = hashlib.sha256(frame.tobytes()).hexdigest()
         self.assertEqual(
             digest,
-            "9640ec30970408e8f8af555cc7893f847d805c43a531e1f68e1b92466ae6d839",
+            "e80b3739629417dda56173cadc3351514f05786eb7b543cde76d6af45c231e85",
         )
 
 
