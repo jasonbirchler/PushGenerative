@@ -80,7 +80,17 @@ class TestLayout(unittest.TestCase):
             footer=(FooterCell("D1", "green", active=True, level=127),),
         )
         frame = Renderer().render(model)
-        self.assertEqual(int(frame[50, 150]), bgr565(153, 255, 153))
+        self.assertEqual(int(frame[50, 140]), bgr565(153, 255, 153))
+
+    def test_footer_vu_fill_is_horizontal(self):
+        model = DisplayModel(
+            title="Session",
+            footer=(FooterCell("D1", "green", active=True, level=64),),
+        )
+        frame = Renderer().render(model)
+        lighter = bgr565(153, 255, 153)
+        self.assertEqual(int(frame[10, 140]), lighter)
+        self.assertEqual(int(frame[100, 140]), 0)
 
     def test_empty_device_slots_leave_footer_blank(self):
         model = DisplayModel(title="Session")
@@ -103,7 +113,7 @@ class TestGoldenFrame(unittest.TestCase):
         digest = hashlib.sha256(frame.tobytes()).hexdigest()
         self.assertEqual(
             digest,
-            "e80b3739629417dda56173cadc3351514f05786eb7b543cde76d6af45c231e85",
+            "441c5c31fd9090dcff46082a5febf42b1c2515aacde0966a8510f2f290dd9b24",
         )
 
 

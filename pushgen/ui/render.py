@@ -152,10 +152,10 @@ class Renderer:
 
             level = max(0, min(FOOTER_LEVEL_MAX, cell.level))
             if level:
-                height = int((bottom - top - 2) * level / FOOTER_LEVEL_MAX)
-                if height:
+                width = int((right - left - 2) * level / FOOTER_LEVEL_MAX)
+                if width:
                     draw.rectangle(
-                        (left + 1, bottom - 1 - height, right - 1, bottom - 1),
+                        (left + 1, top + 1, left + 1 + width, bottom - 1),
                         fill=lighten(color),
                     )
 
