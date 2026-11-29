@@ -8,6 +8,12 @@ from pushgen.engine.simple_engine import SimpleEngine, euclidean
 from pushgen.midi.output import DummyOutputDevice
 
 
+def silence(state):
+    clip = state.devices[0].clips[0]
+    clip.params["pulses"] = 0
+    return clip
+
+
 class TestEuclidean(unittest.TestCase):
     def test_counts(self):
         self.assertEqual(sum(euclidean(3, 8)), 3)
@@ -28,7 +34,6 @@ class TestDummyOutput(unittest.TestCase):
 class TestSimpleEngine(unittest.TestCase):
     def test_emits(self):
         state = ProjectState.default()
-        state.tracks[0].steps[0].on = True
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -36,13 +41,9 @@ class TestSimpleEngine(unittest.TestCase):
         engine.stop()
         self.assertTrue(any(e[0] == "note_on" for e in out.events))
 
-    def test_probability_zero_is_silent(self):
+    def test_zero_pulses_is_silent(self):
         state = ProjectState.default()
-        for track in state.tracks:
-            for s in track.steps:
-                s.on = False
-        state.tracks[0].steps[0].on = True
-        state.tracks[0].steps[0].probability = 0.0
+        silence(state)
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -50,13 +51,9 @@ class TestSimpleEngine(unittest.TestCase):
         engine.stop()
         self.assertFalse(any(e[0] == "note_on" for e in out.events))
 
-    def test_muted_track_is_silent(self):
+    def test_muted_device_is_silent(self):
         state = ProjectState.default()
-        for track in state.tracks:
-            for s in track.steps:
-                s.on = False
-        state.tracks[0].steps[0].on = True
-        state.tracks[0].muted = True
+        state.devices[0].muted = True
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -64,21 +61,16 @@ class TestSimpleEngine(unittest.TestCase):
         engine.stop()
         self.assertFalse(any(e[0] == "note_on" for e in out.events))
 
-    def test_seeded_determinism(self):
-        def run(seed):
+    def test_deterministic_output(self):
+        def run():
             state = ProjectState.default()
-            for track in state.tracks:
-                for s in track.steps:
-                    s.on = True
-                    s.probability = 0.5
             out = DummyOutputDevice()
-            engine = SimpleEngine(state, out, seed=seed)
+            engine = SimpleEngine(state, out, seed=7)
             for step in range(NUM_STEPS):
                 engine._emit(step, step * 0.1)
             return out.events
 
-        self.assertEqual(run(7), run(7))
-        self.assertNotEqual(run(7), run(8))
+        self.assertEqual(run(), run())
 
     def test_step_events_enqueued(self):
         events = make_queue()
@@ -97,10 +89,6 @@ class TestSimpleEngine(unittest.TestCase):
 
     def test_gate_release(self):
         state = ProjectState.default()
-        for track in state.tracks:
-            for s in track.steps:
-                s.on = False
-        state.tracks[0].steps[0].on = True
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -112,9 +100,11 @@ class TestSimpleEngine(unittest.TestCase):
 class TestProjectState(unittest.TestCase):
     def test_default_shape(self):
         state = ProjectState.default()
-        self.assertEqual(len(state.tracks), 8)
-        self.assertEqual(len(state.tracks[0].steps), NUM_STEPS)
-        self.assertFalse(state.tracks[0].muted)
+        self.assertEqual(len(state.devices), 8)
+        clip = state.active_clip(state.devices[0])
+        self.assertIsNotNone(clip)
+        self.assertEqual(clip.params["steps"], NUM_STEPS)
+        self.assertFalse(state.devices[0].muted)
 
 
 if __name__ == "__main__":

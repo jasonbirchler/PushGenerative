@@ -1,21 +1,32 @@
-"""Static configuration. Feature set is TBD; these are the structural defaults."""
+"""Static configuration. Every tunable constant lives here, grouped by area."""
 
 import os
 
-NUM_TRACKS = 8
-NUM_STEPS = 16
-VISIBLE_STEPS = 8
+# Grid and project shape
+NUM_DEVICES = 8
 GRID = 8
+NUM_STEPS = GRID
+VISIBLE_STEPS = GRID
+STEP_BEATS = 0.25
+DEVICE_COUNT = NUM_DEVICES
 
-DEVICE_COUNT = 8
+# Transport and timing
 DEFAULT_TEMPO = 120
 MIN_TEMPO = 40
 MAX_TEMPO = 240
 DISPLAY_FPS = 30
 HOTPLUG_INTERVAL_SECONDS = 2.0
-
 GATE_SECONDS = 0.12
 
+# Project defaults
+DEFAULT_ROOT = 0
+DEFAULT_SCALE = "major"
+SCALES = {
+    "major": (0, 2, 4, 5, 7, 9, 11),
+    "minor": (0, 2, 3, 5, 7, 8, 10),
+}
+
+# Palette and device colors
 PALETTE = {
     "black": (0, 0, 0),
     "dim": (40, 40, 40),
@@ -29,10 +40,55 @@ PALETTE = {
     "orange": (255, 128, 0),
 }
 
-TRACK_COLORS = [
+DEVICE_COLORS = [
     "red", "green", "blue", "yellow",
     "cyan", "magenta", "orange", "white",
 ]
+
+# Display layout colors (PRD display section)
+DISPLAY_BACKGROUND = (0, 0, 0)
+DISPLAY_TEXT = (235, 235, 235)
+DISPLAY_TEXT_DIM = (150, 150, 150)
+DISPLAY_GRID = (38, 38, 38)
+
+# Sequencer areas (PRD-derived values only; lanes add their own blocks)
+EUCLID_PULSES = tuple(range(1, 10))
+RATE_DIVISIONS = {
+    "1/16": 1,
+    "1/8": 2,
+    "1/4": 4,
+    "1/2": 8,
+    "1": 16,
+    "2": 32,
+    "4": 64,
+    "8": 128,
+}
+ARP_DIRECTIONS = ("up", "down", "updown")
+ARP_OCTAVES = (1, 2, 3, 4)
+
+EUCLID_DEFAULT_STEPS = 8
+EUCLID_DEFAULT_PULSES = 4
+EUCLID_DEFAULT_RATE = "1/16"
+EUCLID_DEFAULT_NOTES = (60, 62, 64, 65)
+EUCLID_MAX_STEPS = 16
+DEFAULT_VELOCITY = 100
+
+# Session launching. Quantize buttons are Push 2 button names (push2_python constants).
+QUANTIZE_BEATS = {
+    "1/32t": 1 / 12,
+    "1/32": 1 / 8,
+    "1/16t": 1 / 6,
+    "1/16": 1 / 4,
+    "1/8t": 1 / 3,
+    "1/8": 1 / 2,
+    "1/4t": 2 / 3,
+    "1/4": 1.0,
+}
+DEFAULT_LAUNCH_QUANTIZE_BEATS = 1.0
+
+# Note mode pad layout: pad (col, row) -> PAD_NOTE_BASE + col + PAD_NOTE_ROW_INTERVAL * row
+PAD_NOTE_BASE = 36
+PAD_NOTE_ROW_INTERVAL = 5
 
 # Local push2-python checkout. Override with PUSHGEN_PUSH2_PATH on other hosts.
 LOCAL_PUSH2_PATH = os.environ.get(

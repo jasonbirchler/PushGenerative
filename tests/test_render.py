@@ -1,34 +1,91 @@
+import hashlib
 import unittest
 
-from pushgen.ui.render import DISPLAY_H, DISPLAY_W, Renderer, bgr565
+from pushgen.ui.display_model import DisplayModel, FooterCell, HeaderCell
+from pushgen.ui.render import Renderer, bgr565
 
 
-def blank():
-    return [[(0, 0, 0)] * 8 for _ in range(8)]
+def sample_model(playhead: int | None = 3) -> DisplayModel:
+    return DisplayModel(
+        title="Note",
+        info_lines=("Tempo 120", "Root C", "Scale Major", "Untitled"),
+        header=tuple(
+            HeaderCell(label, value, fill)
+            for label, value, fill in (
+                ("Type", "Lead", 0),
+                ("Pulse", "4", 56),
+                ("Steps", "8", 63),
+                ("Rate", "1/16", 16),
+                ("Swing", "0", 0),
+                ("Length", "1 bar", 32),
+                ("Notes", "4", 63),
+                ("Seq", "Euclid", 0),
+            )
+        ),
+        footer=tuple(
+            FooterCell(f"D{i + 1}", color, active=i == 0, level=90 if i == 0 else 0)
+            for i, color in enumerate(
+                ("red", "green", "blue", "yellow", "cyan", "magenta", "orange", "white")
+            )
+        ),
+        playhead=playhead,
+        notes=(60, 62, 64, 65),
+        accent="red",
+    )
 
 
 class TestFrame(unittest.TestCase):
     def test_shape_and_dtype(self):
-        frame = Renderer().render(blank(), playhead=None)
-        self.assertEqual(frame.shape, (DISPLAY_W, DISPLAY_H))
+        frame = Renderer().render(sample_model())
+        self.assertEqual(frame.shape, (960, 160))
         self.assertEqual(frame.dtype.name, "uint16")
 
     def test_first_render_is_changed(self):
         r = Renderer()
-        r.render(blank())
+        r.render(sample_model())
         self.assertTrue(r.changed)
 
     def test_unchanged_scene_is_not_changed(self):
         r = Renderer()
-        r.render(blank())
-        r.render(blank())
+        model = sample_model()
+        r.render(model)
+        r.render(model)
         self.assertFalse(r.changed)
 
     def test_playhead_change_is_changed(self):
         r = Renderer()
-        r.render(blank(), playhead=0)
-        r.render(blank(), playhead=1)
+        r.render(sample_model(playhead=0))
+        r.render(sample_model(playhead=1))
         self.assertTrue(r.changed)
+
+    def test_title_is_rendered(self):
+        frame = Renderer().render(sample_model())
+        region = frame[320:640, 38:60]
+        self.assertTrue((region != 0).any())
+
+
+class TestLayout(unittest.TestCase):
+    def test_header_box_outline_uses_cell_color(self):
+        model = sample_model()
+        model = DisplayModel(
+            title=model.title,
+            header=(HeaderCell("Type", "Lead", color="red"),),
+        )
+        frame = Renderer().render(model)
+        self.assertEqual(int(frame[4, 2]), bgr565(255, 0, 0))
+
+    def test_footer_vu_fill_uses_lighter_device_color(self):
+        model = DisplayModel(
+            title="Session",
+            footer=(FooterCell("D1", "green", active=True, level=127),),
+        )
+        frame = Renderer().render(model)
+        self.assertEqual(int(frame[50, 150]), bgr565(153, 255, 153))
+
+    def test_empty_device_slots_leave_footer_blank(self):
+        model = DisplayModel(title="Session")
+        frame = Renderer().render(model)
+        self.assertFalse(frame[:, 124:].any())
 
 
 class TestBgr565(unittest.TestCase):
@@ -39,11 +96,15 @@ class TestBgr565(unittest.TestCase):
         self.assertEqual(bgr565(0, 0, 255), 0xF800)
         self.assertEqual(bgr565(255, 255, 255), 0xFFFF)
 
-    def test_pixel_written_into_frame(self):
-        colors = blank()
-        colors[0][0] = (255, 0, 0)
-        frame = Renderer().render(colors, playhead=None)
-        self.assertEqual(int(frame[0, 0]), bgr565(255, 0, 0))
+
+class TestGoldenFrame(unittest.TestCase):
+    def test_sample_model_checksum(self):
+        frame = Renderer().render(sample_model())
+        digest = hashlib.sha256(frame.tobytes()).hexdigest()
+        self.assertEqual(
+            digest,
+            "9640ec30970408e8f8af555cc7893f847d805c43a531e1f68e1b92466ae6d839",
+        )
 
 
 if __name__ == "__main__":

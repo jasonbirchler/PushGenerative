@@ -1,0 +1,104 @@
+"""Display contract between state/engine and the renderer.
+
+The renderer (M4) consumes this model; it never reads ProjectState directly.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from ..config import RATE_DIVISIONS
+
+_NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+@dataclass(frozen=True)
+class HeaderCell:
+    label: str
+    value: str
+    fill: int = 0
+    color: str = "white"
+
+
+@dataclass(frozen=True)
+class FooterCell:
+    name: str
+    color: str
+    active: bool = False
+    level: int = 0
+
+
+@dataclass(frozen=True)
+class DisplayModel:
+    title: str
+    info_lines: tuple[str, ...] = ()
+    header: tuple[HeaderCell, ...] = ()
+    footer: tuple[FooterCell, ...] = ()
+    playhead: int | None = None
+    notes: tuple[int, ...] = field(default_factory=tuple)
+    accent: str = "white"
+
+
+def _header_cells(clip) -> tuple[HeaderCell, ...]:
+    if clip is None:
+        return tuple(HeaderCell("", "") for _ in range(8))
+
+    params = clip.params
+    rate = str(params.get("rate", ""))
+    rate_index = list(RATE_DIVISIONS).index(rate) if rate in RATE_DIVISIONS else 0
+    notes = list(params.get("notes", ()))
+    cells = [
+        HeaderCell("Type", str(params.get("type", "")).title()),
+        HeaderCell("Pulse", str(params.get("pulses", "")),
+                   fill=_fill(params.get("pulses", 0), 9)),
+        HeaderCell("Steps", str(params.get("steps", "")),
+                   fill=_fill(params.get("steps", 0), 16)),
+        HeaderCell("Rate", rate, fill=_fill(rate_index + 1, len(RATE_DIVISIONS))),
+        HeaderCell("Swing", str(clip.swing), fill=_fill(clip.swing, 100)),
+        HeaderCell("Length", f"{clip.length_bars} bar", fill=_fill(clip.length_bars, 4)),
+        HeaderCell("Notes", str(len(notes)), fill=_fill(len(notes), 8)),
+        HeaderCell("Seq", clip.sequencer.title()),
+    ]
+    return tuple(cells[:8])
+
+
+def _fill(value, maximum: int) -> int:
+    try:
+        return max(0, min(127, int(127 * float(value) / maximum)))
+    except (TypeError, ValueError, ZeroDivisionError):
+        return 0
+
+
+def build_display_model(
+    state, view_name: str, playhead: int | None, device_index: int = 0
+) -> DisplayModel:
+    root = _NOTE_NAMES[state.root % 12]
+    info = (
+        f"Tempo {state.tempo}",
+        f"Root {root}",
+        f"Scale {state.scale.title()}",
+        state.name,
+    )
+
+    device = state.device(device_index)
+    clip = state.active_clip(device) if device is not None else None
+    notes = tuple(int(n) for n in clip.params.get("notes", ())) if clip else ()
+
+    footer = tuple(
+        FooterCell(
+            name=d.name,
+            color=d.color,
+            active=state.active_clip(d) is not None,
+            level=90 if state.active_clip(d) is not None else 0,
+        )
+        for d in state.devices
+    )
+    return DisplayModel(
+        title=view_name.capitalize(),
+        info_lines=info,
+        header=_header_cells(clip),
+        footer=footer,
+        playhead=playhead,
+        notes=notes,
+        accent=device.color if device is not None else "white",
+    )
