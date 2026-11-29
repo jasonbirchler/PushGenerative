@@ -251,6 +251,14 @@ Acceptance: tempo changes are exact to 0.1 BPM; tap tempo averages the last 4 ta
 button colors match the PRD state table (golden test).
 
 ### M12 - Device CC mappings (independent data lane)
+Status: implemented. `tools/convert_midi_guide.py` reads a local Pencil Research checkout
+(`<Manufacturer>/<Device>.csv`) and writes deterministic, sorted
+`pushgen/data/midi_guide/<slug>.json`; three devices are vendored (Moog Minitaur, Sequential
+Prophet-6, KORG Wavestate) with a `NOTICE` for CC-BY-SA-4.0. `pushgen/midi/guide.py` loads
+only the bundled JSON (cached, no CSV/network), matches a device by explicit `Device.mapping`
+slug or by name, and falls back to generic CCs. Device View encoders 1-2 keep channel/color;
+encoders 3-8 send the device's mapped CCs (or generic CC 1-6 when unmapped), tracking a
+7-bit value per CC. Device CC paging beyond the first six parameters is a follow-up.
 Work: `tools/convert_midi_guide.py` reads a local Pencil Research checkout and writes
 `pushgen/data/midi_guide/<device>.json` for the devices the user assigns. Add a NOTICE file
 with CC-BY-SA-4.0 attribution. Encoders in Device View send the mapped CCs.

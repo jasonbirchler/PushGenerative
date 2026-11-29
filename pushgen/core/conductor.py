@@ -224,8 +224,8 @@ class Conductor:
             self.engine.apply_launch(index, DEFAULT_LAUNCH_QUANTIZE_BEATS)
         self._dirty = True
 
-    def send_cc7(self, index: int, value: int) -> None:
-        """Send CC7 volume to one device's port/channel."""
+    def send_cc(self, index: int, control: int, value: int) -> None:
+        """Send a 7-bit control change to one device's port/channel."""
         device = self.state.device(index)
         output = getattr(self.engine, "output", None)
         if device is None or output is None:
@@ -233,8 +233,15 @@ class Conductor:
         target = output_for(output, device.port)
         if target is None:
             return
-        target.control(control=CC_VOLUME, value=max(0, min(127, int(value))),
-                       channel=device.channel)
+        target.control(
+            control=max(0, min(127, int(control))),
+            value=max(0, min(127, int(value))),
+            channel=device.channel,
+        )
+
+    def send_cc7(self, index: int, value: int) -> None:
+        """Send CC7 volume to one device's port/channel."""
+        self.send_cc(index, CC_VOLUME, value)
 
     def send_master_cc7(self, value: int) -> None:
         for index in range(len(self.state.devices)):

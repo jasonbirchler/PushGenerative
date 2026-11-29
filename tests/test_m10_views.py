@@ -84,12 +84,16 @@ class TestDeviceEncoderMap(unittest.TestCase):
         conductor.handle(EncoderRotated("Track2 Encoder", 1))
         self.assertNotEqual(device.color, "red")
 
-    def test_unmapped_encoder_is_inert(self):
-        conductor, _, _, state = make_conductor()
+    def test_unmapped_device_sends_generic_cc_and_keeps_channel(self):
+        # M12: encoders 3-8 send CC parameters. A device without a bundled mapping uses
+        # generic CC numbers (Track5 -> 3rd generic param -> CC 3), channel is untouched.
+        conductor, _, out, state = make_conductor()
         conductor.modes.set(DEVICE)
         before = state.devices[0].channel
+        out.clear()
         conductor.handle(EncoderRotated("Track5 Encoder", 3))
         self.assertEqual(state.devices[0].channel, before)
+        self.assertIn(("control", 3, 3, state.devices[0].channel), out.events)
 
 
 class TestSetupEncoderMap(unittest.TestCase):

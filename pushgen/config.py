@@ -208,6 +208,13 @@ MIN_CHANNEL = 0
 MAX_CHANNEL = 15
 PAGE_SIZE = 8
 
+# Device CC mappings (M12). Track encoders 3-8 carry the active device's CC parameters in
+# the Device view; each value is a 7-bit control-change value. Devices without a bundled
+# mapping fall back to generic CC numbers (see pushgen.midi.guide.generic_params).
+CC_VALUE_MIN = 0
+CC_VALUE_MAX = 127
+DEVICE_CC_COUNT = 6
+
 # Local push2-python checkout. Override with PUSHGEN_PUSH2_PATH on other hosts.
 LOCAL_PUSH2_PATH = os.environ.get(
     "PUSHGEN_PUSH2_PATH", "/Users/jason/workspace/push2-python"

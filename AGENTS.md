@@ -13,10 +13,14 @@ scope; this file only carries context that document does not.
   M1 (clock spike), M2 (Euclid), M3 (Session/Note wiring), M4 (display layout),
   M5 (Arp), M7 (Vector), M8 (L-System), M9 (devices, per-device routing, virtual ports),
   M10 (Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging, scale re-quantize),
-  and M11 (tempo 0.1-BPM with shift, tap tempo, play/stop toggle, shift, PRD button
-  color table). Turing is still a stub.
+  M11 (tempo 0.1-BPM with shift, tap tempo, play/stop toggle, shift, PRD button
+  color table), and M12 (device CC mappings: converter, vendored JSON, Device view CC
+  sending, generic fallback). Turing is still a stub.
+- M12 data: `tools/convert_midi_guide.py` vendors `<Manufacturer>/<Device>.csv` from a local
+  Pencil Research checkout into `pushgen/data/midi_guide/*.json` (CC-BY-SA-4.0, see the
+  NOTICE there). Runtime loads only the JSON via `pushgen/midi/guide.py`.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
-  RPi benchmarking (M14).
+  RPi benchmarking (M14), and Device CC paging beyond the first six parameters.
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - `main` has no commits yet (initial skeleton was uncommitted). Do not commit unless asked.
 
@@ -58,6 +62,9 @@ pushgen/sequencers/       Sequencer interface + registry; euclid.py, arp.py, vec
 pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
 pushgen/midi/output.py    DeviceSlot, MidiOutputManager, SlotOutputDevice, FanoutOutputDevice, Dummy
+pushgen/midi/guide.py     device CC mappings from vendored JSON (M12); no CSV/network
+pushgen/data/midi_guide/  vendored <slug>.json + NOTICE (CC-BY-SA-4.0)
+tools/convert_midi_guide.py  CSV -> JSON converter (idempotent; run manually)
 pushgen/transport.py      PushTransport (push2-python), NullTransport
 pushgen/ui/               input.py (callbacks -> events), modes.py, render.py (numpy BGR565)
 tests/                    per-module unittest classes, run via pytest

@@ -1,0 +1,397 @@
+{
+  "cc": [
+    {
+      "cc": 1,
+      "default": null,
+      "lsb": 33,
+      "max": 16383,
+      "min": 0,
+      "name": "Mod wheel",
+      "section": "Modulation"
+    },
+    {
+      "cc": 3,
+      "default": null,
+      "lsb": 35,
+      "max": 16383,
+      "min": 0,
+      "name": "LFO: Rate",
+      "section": "Modulation"
+    },
+    {
+      "cc": 5,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Glide: Rate",
+      "section": "Glide"
+    },
+    {
+      "cc": 7,
+      "default": null,
+      "lsb": 39,
+      "max": 16383,
+      "min": 0,
+      "name": "VCA: Volume",
+      "section": "VCA"
+    },
+    {
+      "cc": 12,
+      "default": null,
+      "lsb": 44,
+      "max": 16383,
+      "min": 0,
+      "name": "LFO: VCF Amount",
+      "section": "Modulation"
+    },
+    {
+      "cc": 13,
+      "default": null,
+      "lsb": 45,
+      "max": 16383,
+      "min": 0,
+      "name": "LFO: VCO Amount",
+      "section": "Modulation"
+    },
+    {
+      "cc": 15,
+      "default": null,
+      "lsb": 47,
+      "max": 16383,
+      "min": 0,
+      "name": "VCO 1: Level",
+      "section": "Mixer"
+    },
+    {
+      "cc": 16,
+      "default": null,
+      "lsb": 48,
+      "max": 16383,
+      "min": 0,
+      "name": "VCO 2: Level",
+      "section": "Mixer"
+    },
+    {
+      "cc": 17,
+      "default": null,
+      "lsb": 49,
+      "max": 16383,
+      "min": 0,
+      "name": "VCO 2: Frequency",
+      "section": "Oscillators"
+    },
+    {
+      "cc": 18,
+      "default": null,
+      "lsb": 50,
+      "max": 16383,
+      "min": 0,
+      "name": "VCO 2: Beat",
+      "section": "Oscillators"
+    },
+    {
+      "cc": 19,
+      "default": null,
+      "lsb": 51,
+      "max": 16383,
+      "min": 0,
+      "name": "Filter: Cutoff",
+      "section": "Filter"
+    },
+    {
+      "cc": 20,
+      "default": null,
+      "lsb": 54,
+      "max": 127,
+      "min": 0,
+      "name": "Filter: KB Tracking",
+      "section": "Filter"
+    },
+    {
+      "cc": 21,
+      "default": null,
+      "lsb": 53,
+      "max": 16383,
+      "min": 0,
+      "name": "Filter: Resonance",
+      "section": "Filter"
+    },
+    {
+      "cc": 22,
+      "default": null,
+      "lsb": 50,
+      "max": 16383,
+      "min": 0,
+      "name": "Filter: EG Amount",
+      "section": "Filter"
+    },
+    {
+      "cc": 23,
+      "default": null,
+      "lsb": 55,
+      "max": 16383,
+      "min": 0,
+      "name": "VCF: Attack",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 24,
+      "default": null,
+      "lsb": 56,
+      "max": 16383,
+      "min": 0,
+      "name": "VCF: Decay / Release",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 25,
+      "default": null,
+      "lsb": 57,
+      "max": 16383,
+      "min": 0,
+      "name": "VCF: Sustain",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 27,
+      "default": null,
+      "lsb": 59,
+      "max": 16383,
+      "min": 0,
+      "name": "Ext Input: Level",
+      "section": "Mixer"
+    },
+    {
+      "cc": 28,
+      "default": null,
+      "lsb": 60,
+      "max": 16383,
+      "min": 0,
+      "name": "VCA: Attack",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 29,
+      "default": null,
+      "lsb": 61,
+      "max": 16383,
+      "min": 0,
+      "name": "VCA: Decay / Release",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 30,
+      "default": null,
+      "lsb": 62,
+      "max": 16383,
+      "min": 0,
+      "name": "VCA: Sustain",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 65,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Glide: Switch",
+      "section": "Glide"
+    },
+    {
+      "cc": 70,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCO 1: Wave",
+      "section": "Oscillators"
+    },
+    {
+      "cc": 71,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCO 2: Wave",
+      "section": "Oscillators"
+    },
+    {
+      "cc": 72,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Release Switch",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 73,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "EG Trigger Mode",
+      "section": "Envelopes"
+    },
+    {
+      "cc": 80,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Hard Sync",
+      "section": "Oscillators"
+    },
+    {
+      "cc": 81,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Note Sync",
+      "section": "Oscillators"
+    },
+    {
+      "cc": 82,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LFO: Key Trigger",
+      "section": "Modulation"
+    },
+    {
+      "cc": 83,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Glide: Legato",
+      "section": "Glide"
+    },
+    {
+      "cc": 85,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LFO: Shape",
+      "section": "Modulation"
+    },
+    {
+      "cc": 86,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LFO: Clock Divide",
+      "section": "Modulation"
+    },
+    {
+      "cc": 87,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LFO: MIDI Sync",
+      "section": "Modulation"
+    },
+    {
+      "cc": 89,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Filter: Vel Sens",
+      "section": "Filter"
+    },
+    {
+      "cc": 90,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCA: Vel Sens",
+      "section": "VCA"
+    },
+    {
+      "cc": 91,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Key Priority",
+      "section": "KB Response"
+    },
+    {
+      "cc": 92,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Glide: Type",
+      "section": "Glide"
+    },
+    {
+      "cc": 107,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "PB: Up Range",
+      "section": "Pitch Bend"
+    },
+    {
+      "cc": 108,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "PB: Down Range",
+      "section": "Pitch Bend"
+    },
+    {
+      "cc": 112,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LFO: VCO 2 Only",
+      "section": "Modulation"
+    },
+    {
+      "cc": 120,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "All sounds off",
+      "section": "Control"
+    },
+    {
+      "cc": 122,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Local Control",
+      "section": "Control"
+    },
+    {
+      "cc": 123,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "All notes off",
+      "section": "Control"
+    }
+  ],
+  "device": "Minitaur",
+  "license": "CC-BY-SA-4.0",
+  "manufacturer": "Moog",
+  "schema": 1,
+  "slug": "moog-minitaur",
+  "source": "Pencil Research MIDI Guide (https://github.com/pencilresearch/midi)"
+}

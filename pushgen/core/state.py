@@ -52,6 +52,8 @@ class Device:
     muted: bool = False
     volume: int = DEFAULT_VOLUME
     active_row: int | None = None
+    mapping: str | None = None
+    cc_values: dict[int, int] = field(default_factory=dict)
     clips: list[Clip] = field(default_factory=list)
 
     def clip_at(self, row: int) -> Clip | None:

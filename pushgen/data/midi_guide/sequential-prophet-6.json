@@ -1,0 +1,550 @@
+{
+  "cc": [
+    {
+      "cc": 1,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "MOD Wheel",
+      "section": ""
+    },
+    {
+      "cc": 3,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "BPM",
+      "section": ""
+    },
+    {
+      "cc": 4,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Foot Controller",
+      "section": ""
+    },
+    {
+      "cc": 5,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Glide Mode",
+      "section": ""
+    },
+    {
+      "cc": 6,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Data Entry MSB",
+      "section": ""
+    },
+    {
+      "cc": 7,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Midi Volume",
+      "section": ""
+    },
+    {
+      "cc": 8,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "SUB OSC Level",
+      "section": ""
+    },
+    {
+      "cc": 9,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Distortion Amount",
+      "section": ""
+    },
+    {
+      "cc": 38,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Data Entry LSB",
+      "section": ""
+    },
+    {
+      "cc": 39,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Volume LSB",
+      "section": ""
+    },
+    {
+      "cc": 40,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCA ENV AMT",
+      "section": ""
+    },
+    {
+      "cc": 41,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCA ENV VEL AMT",
+      "section": ""
+    },
+    {
+      "cc": 43,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCA ENV Attack",
+      "section": ""
+    },
+    {
+      "cc": 44,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCA ENV Decay",
+      "section": ""
+    },
+    {
+      "cc": 45,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCA ENV Sustain",
+      "section": ""
+    },
+    {
+      "cc": 46,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "VCA ENV Release",
+      "section": ""
+    },
+    {
+      "cc": 47,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LOW Pass ENV AMT",
+      "section": ""
+    },
+    {
+      "cc": 50,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Filter ENV Attack",
+      "section": ""
+    },
+    {
+      "cc": 51,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Filter ENV Decay",
+      "section": ""
+    },
+    {
+      "cc": 52,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Filter ENV Sustain",
+      "section": ""
+    },
+    {
+      "cc": 53,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Filter ENV Release",
+      "section": ""
+    },
+    {
+      "cc": 54,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "High Pass ENV AMT",
+      "section": ""
+    },
+    {
+      "cc": 58,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "ARP ON OFF",
+      "section": ""
+    },
+    {
+      "cc": 59,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "ARP Mode",
+      "section": ""
+    },
+    {
+      "cc": 60,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "ARP Range",
+      "section": ""
+    },
+    {
+      "cc": 62,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "ARP Time Signature",
+      "section": ""
+    },
+    {
+      "cc": 64,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Damper Pedal",
+      "section": ""
+    },
+    {
+      "cc": 65,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Glide ON OFF",
+      "section": ""
+    },
+    {
+      "cc": 67,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC1 Freq",
+      "section": ""
+    },
+    {
+      "cc": 69,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC1 Level",
+      "section": ""
+    },
+    {
+      "cc": 70,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC1 Shape",
+      "section": ""
+    },
+    {
+      "cc": 71,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC1 PW",
+      "section": ""
+    },
+    {
+      "cc": 74,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Brightness",
+      "section": ""
+    },
+    {
+      "cc": 75,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC2 Freq",
+      "section": ""
+    },
+    {
+      "cc": 76,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC2 Freq Fine",
+      "section": ""
+    },
+    {
+      "cc": 77,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC2 Level",
+      "section": ""
+    },
+    {
+      "cc": 78,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC2 Shape",
+      "section": ""
+    },
+    {
+      "cc": 79,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "OSC2 PW",
+      "section": ""
+    },
+    {
+      "cc": 96,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Data Increment",
+      "section": ""
+    },
+    {
+      "cc": 97,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Data Decrement",
+      "section": ""
+    },
+    {
+      "cc": 98,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Nrpn Param LSB",
+      "section": ""
+    },
+    {
+      "cc": 99,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Nrpn Param MSB",
+      "section": ""
+    },
+    {
+      "cc": 100,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "RPN Param LSB",
+      "section": ""
+    },
+    {
+      "cc": 101,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "RPN Param MSB",
+      "section": ""
+    },
+    {
+      "cc": 102,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LOW Pass Freq",
+      "section": ""
+    },
+    {
+      "cc": 103,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LOW Pass Resonance",
+      "section": ""
+    },
+    {
+      "cc": 104,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LOW Pass KEY AMT",
+      "section": ""
+    },
+    {
+      "cc": 105,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "LOW Pass VEL ON OFF",
+      "section": ""
+    },
+    {
+      "cc": 106,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "High Pass Freq",
+      "section": ""
+    },
+    {
+      "cc": 107,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "High Pass Resonance",
+      "section": ""
+    },
+    {
+      "cc": 108,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "High Pass KEY AMT",
+      "section": ""
+    },
+    {
+      "cc": 109,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "High Pass VEL ON OFF",
+      "section": ""
+    },
+    {
+      "cc": 120,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "ALL Sound OFF",
+      "section": ""
+    },
+    {
+      "cc": 121,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Reset Controllers",
+      "section": ""
+    },
+    {
+      "cc": 122,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Reset Contro",
+      "section": ""
+    },
+    {
+      "cc": 123,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "ALL Notes OFF",
+      "section": ""
+    },
+    {
+      "cc": 124,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Omni Mode OFF",
+      "section": ""
+    },
+    {
+      "cc": 125,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Omni Mode ON",
+      "section": ""
+    },
+    {
+      "cc": 126,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Mono Mode ON",
+      "section": ""
+    },
+    {
+      "cc": 127,
+      "default": null,
+      "lsb": null,
+      "max": 127,
+      "min": 0,
+      "name": "Poly Mode ON",
+      "section": ""
+    }
+  ],
+  "device": "Prophet-6",
+  "license": "CC-BY-SA-4.0",
+  "manufacturer": "Sequential",
+  "schema": 1,
+  "slug": "sequential-prophet-6",
+  "source": "Pencil Research MIDI Guide (https://github.com/pencilresearch/midi)"
+}
