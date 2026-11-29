@@ -7,6 +7,7 @@ NOTE_BUTTON = "Note"
 PLAY_BUTTON = "Play"
 STOP_BUTTON = "Stop"
 NEW_BUTTON = "New"
+ADD_DEVICE_BUTTON = "Add Device"
 TEMPO_ENCODER = "Tempo Encoder"
 SWING_ENCODER = "Swing Encoder"
 

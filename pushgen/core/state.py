@@ -47,6 +47,7 @@ class Device:
     name: str
     color: str
     channel: int = 0
+    port: int | None = None
     muted: bool = False
     active_row: int | None = None
     clips: list[Clip] = field(default_factory=list)
@@ -92,6 +93,7 @@ class ProjectState:
                 name=f"Device {i + 1}",
                 color=DEVICE_COLORS[i % len(DEVICE_COLORS)],
                 channel=i,
+                port=i,
             )
             for i in range(NUM_DEVICES)
         ]

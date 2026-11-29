@@ -70,10 +70,16 @@ def _fill(value, maximum: int) -> int:
 
 
 def build_display_model(
-    state, view_name: str, playhead: int | None, device_index: int = 0
+    state,
+    view_name: str,
+    playhead: int | None,
+    device_index: int = 0,
+    info_lines: tuple[str, ...] | None = None,
+    title: str | None = None,
+    header: tuple[HeaderCell, ...] | None = None,
 ) -> DisplayModel:
     root = _NOTE_NAMES[state.root % 12]
-    info = (
+    info = info_lines or (
         f"Tempo {state.tempo}",
         f"Root {root}",
         f"Scale {state.scale.title()}",
@@ -94,9 +100,9 @@ def build_display_model(
         for d in state.devices
     )
     return DisplayModel(
-        title=view_name.capitalize(),
+        title=title or view_name.capitalize(),
         info_lines=info,
-        header=_header_cells(clip),
+        header=_header_cells(clip) if header is None else header,
         footer=footer,
         playhead=playhead,
         notes=notes,

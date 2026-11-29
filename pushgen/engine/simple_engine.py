@@ -14,6 +14,7 @@ import time
 
 from ..config import GATE_SECONDS, NUM_STEPS
 from ..core.events import StepAdvanced
+from ..midi.output import output_for
 from ..sequencers import get_sequencer
 from ..sequencers.euclid import euclidean
 from .adapter import EngineAdapter
@@ -95,19 +96,23 @@ class SimpleEngine(EngineAdapter):
             clip = self.state.active_clip(device)
             if device.muted or clip is None:
                 continue
+            target = output_for(self.output, device.port)
+            if target is None:
+                continue
             sequencer = get_sequencer(clip.sequencer)
             for out in sequencer.notes(clip, step, device, self.state, self._rng):
-                self.output.note_on(note=out.note, velocity=out.velocity, channel=out.channel)
-                self._gate_until.append((now + GATE_SECONDS, out.note, out.channel))
+                target.note_on(note=out.note, velocity=out.velocity, channel=out.channel)
+                self._gate_until.append(
+                    (now + GATE_SECONDS, out.note, out.channel, target)
+                )
 
     def _release_due(self, now: float) -> None:
         if not self._gate_until:
             return
         still: list[tuple] = []
-        for until, note, channel in self._gate_until:
+        for until, note, channel, target in self._gate_until:
             if until <= now:
-                if self.output is not None:
-                    self.output.note_off(note=note, channel=channel)
+                target.note_off(note=note, channel=channel)
             else:
-                still.append((until, note, channel))
+                still.append((until, note, channel, target))
         self._gate_until = still

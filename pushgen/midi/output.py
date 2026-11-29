@@ -1,13 +1,14 @@
-"""MIDI output: up to 8 host USB ports, hot-plug, with a fan-out OutputDevice.
+"""MIDI output: up to 8 host USB ports with per-device routing.
 
-The fan-out device is duck-typed to isobar's OutputDevice contract
-(note_on/note_off/control/program_change/all_notes_off/start/stop/tick,
-added_latency_seconds) so it can be handed straight to an isobar Timeline,
-while depending only on mido + python-rtmidi.
+A project ``Device`` targets one :class:`DeviceSlot` by slot index. Each slot owns one
+mido output port. Hardware ports are matched by name, so unplug/replug resumes the same
+assignment; a slot may instead expose a *virtual* port (macOS CoreMIDI / Linux ALSA) that
+external software such as a DAW can select.
 
-Routing model (v0): every event is broadcast to all present, enabled slots and
-devices are differentiated by MIDI channel. Per-device routing tables are
-deferred with the (TBD) feature set.
+The aggregate :class:`FanoutOutputDevice` is duck-typed to isobar's OutputDevice contract
+and is handed to a Timeline. The engine obtains a :class:`SlotOutputDevice` per device via
+``router.for_device(slot)`` so notes only reach that device's port; ``all_notes_off`` on
+the aggregate still clears every slot.
 """
 
 from __future__ import annotations
@@ -28,6 +29,12 @@ except Exception:  # isobar optional for the fallback engine / tests
 
 log = logging.getLogger(__name__)
 
+_VIRTUAL_PREFIX = "PushGen"
+
+
+def virtual_port_name(slot_index: int) -> str:
+    return f"{_VIRTUAL_PREFIX} {slot_index + 1}"
+
 
 class DeviceSlot:
     """One logical output slot bound to a host MIDI port (or absent)."""
@@ -35,18 +42,48 @@ class DeviceSlot:
     def __init__(self, index: int, name: str | None = None) -> None:
         self.index = index
         self.name = name
+        self.virtual = False
         self.enabled = True
         self.channel = index % 16
         self.port = None  # mido output port when open
+        self.error: str | None = None
 
     @property
     def present(self) -> bool:
         return self.port is not None
 
-    def open(self, port_name: str) -> None:
+    @property
+    def assigned(self) -> bool:
+        return self.name is not None
+
+    def assign(self, name: str | None, virtual: bool = False) -> None:
         self.close()
-        self.name = port_name
-        self.port = mido.open_output(port_name)
+        self.name = name
+        self.virtual = virtual
+        self.error = None
+
+    def open(self, port_name: str | None = None, virtual: bool | None = None) -> bool:
+        """Open the assigned (or given) port name. Returns True when open."""
+        name = self.name if port_name is None else port_name
+        if name is None:
+            return False
+        if virtual is None:
+            virtual = self.virtual
+        self.close()
+        try:
+            if virtual:
+                self.port = mido.open_output(name, virtual=True)
+            else:
+                self.port = mido.open_output(name)
+        except Exception as exc:  # virtual ports are not supported by every backend
+            self.port = None
+            self.error = str(exc)
+            log.warning("could not open MIDI output %r (virtual=%s): %s", name, virtual, exc)
+            return False
+        self.name = name
+        self.virtual = virtual
+        self.error = None
+        return True
 
     def close(self) -> None:
         if self.port is not None:
@@ -65,44 +102,86 @@ class DeviceSlot:
 
 
 class MidiOutputManager:
-    """Owns up to DEVICE_COUNT slots and (re)enumerates host ports."""
+    """Owns up to DEVICE_COUNT slots and (re)enumerates host ports by name."""
 
     def __init__(
         self, device_names: list[str] | None = None, count: int = DEVICE_COUNT
     ) -> None:
         self.count = count
         self.preferred = list(device_names or [])
+        self.available: list[str] = []
         self.slots: list[DeviceSlot] = [DeviceSlot(i) for i in range(count)]
 
     def refresh(self) -> list[str]:
-        """Re-enumerate ports; open the first `count` matches. Returns available names."""
+        """Reconcile slots with the host ports. Returns the available port names.
+
+        Explicit assignments are kept by name: a missing port is closed and reopened when
+        it returns. Unassigned slots auto-bind to the first remaining ports (filtered by
+        ``preferred`` when given), which preserves the CLI ``--devices`` behaviour.
+        """
         available = list(mido.get_output_names())
+        self.available = available
+
         for slot in self.slots:
-            slot.close()
-        opened = 0
-        for name in available:
-            if opened >= self.count:
-                break
-            if self.preferred and not any(
-                p.lower() in name.lower() for p in self.preferred
-            ):
+            if not slot.assigned:
                 continue
-            try:
-                self.slots[opened].open(name)
-            except Exception as exc:
-                log.warning("could not open MIDI output %r: %s", name, exc)
+            if slot.virtual:
+                if not slot.present:
+                    slot.open(virtual=True)
+            elif slot.name in available:
+                if not slot.present:
+                    slot.open()
+            elif slot.present:
+                slot.close()
+
+        assigned_names = {slot.name for slot in self.slots if slot.assigned}
+        candidates = [
+            name
+            for name in available
+            if name not in assigned_names and self._matches_preferred(name)
+        ]
+        for slot in self.slots:
+            if slot.assigned:
                 continue
-            opened += 1
+            while candidates:
+                name = candidates.pop(0)
+                if any(s.present and s.name == name for s in self.slots):
+                    continue
+                slot.assign(name)
+                if slot.open():
+                    break
+                slot.assign(None)
         return available
+
+    def _matches_preferred(self, name: str) -> bool:
+        if not self.preferred:
+            return True
+        return any(p.lower() in name.lower() for p in self.preferred)
+
+    def port_options(self) -> list[str]:
+        """Host ports the user can choose for a device."""
+        return list(self.available)
+
+    def release_name(self, name: str, keep_slot: int | None = None) -> None:
+        """Clear any other slot bound to ``name`` (a port belongs to one device)."""
+        for slot in self.slots:
+            if slot.index != keep_slot and slot.name == name:
+                slot.assign(None)
+
+    def assign(self, index: int, name: str, virtual: bool = False) -> DeviceSlot:
+        """Bind a slot to a port name; open it now when possible."""
+        slot = self.slots[index]
+        slot.assign(name, virtual=virtual)
+        if virtual:
+            slot.open(virtual=True)
+        elif name in self.available:
+            slot.open()
+        return slot
 
     def all_notes_off(self) -> None:
         for slot in self.slots:
             if slot.present:
-                for channel in range(16):
-                    slot.send(
-                        mido.Message("control_change", control=123, value=0,
-                                     channel=channel)
-                    )
+                _send_all_notes_off(slot)
 
     def close(self) -> None:
         for slot in self.slots:
@@ -112,13 +191,73 @@ class MidiOutputManager:
         return FanoutOutputDevice(self)
 
 
+def _send_all_notes_off(slot: DeviceSlot) -> None:
+    for channel in range(16):
+        slot.send(
+            mido.Message("control_change", control=123, value=0, channel=channel)
+        )
+
+
+class SlotOutputDevice(_IsoOutputDevice):
+    """Output device bound to one DeviceSlot (one project device's port)."""
+
+    def __init__(self, manager: MidiOutputManager, slot_index: int) -> None:
+        super().__init__()
+        self.manager = manager
+        self.slot_index = slot_index
+        self._active: set[tuple[int, int]] = set()
+
+    @property
+    def slot(self) -> DeviceSlot:
+        return self.manager.slots[self.slot_index]
+
+    def note_on(self, note: int = 60, velocity: int = 64, channel: int = 0) -> None:
+        self.slot.send(
+            mido.Message("note_on", note=note, velocity=velocity, channel=channel)
+        )
+        self._active.add((channel, note))
+
+    def note_off(self, note: int = 60, channel: int = 0) -> None:
+        self.slot.send(
+            mido.Message("note_off", note=note, velocity=0, channel=channel)
+        )
+        self._active.discard((channel, note))
+
+    def control(self, control: int = 0, value: int = 0, channel: int = 0) -> None:
+        self.slot.send(
+            mido.Message("control_change", control=control, value=value, channel=channel)
+        )
+
+    def program_change(self, program: int = 0, channel: int = 0) -> None:
+        self.slot.send(
+            mido.Message("program_change", program=program, channel=channel)
+        )
+
+    def all_notes_off(self) -> None:
+        for channel, note in list(self._active):
+            self.note_off(note=note, channel=channel)
+        self._active.clear()
+        _send_all_notes_off(self.slot)
+
+
 class FanoutOutputDevice(_IsoOutputDevice):
-    """Forwards every event to all enabled, present slots."""
+    """Aggregate output device: routes per slot, clears all slots.
+
+    Direct note/control calls broadcast (legacy behaviour for tests and tools); the
+    engines always go through ``for_device`` so playback is per-device.
+    """
 
     def __init__(self, manager: MidiOutputManager) -> None:
         super().__init__()
         self.manager = manager
         self._active: set[tuple[int, int]] = set()
+        self._slot_outputs: dict[int, SlotOutputDevice] = {}
+
+    def for_device(self, slot_index: int) -> SlotOutputDevice:
+        """Return the output device for one project device's port."""
+        if slot_index not in self._slot_outputs:
+            self._slot_outputs[slot_index] = SlotOutputDevice(self.manager, slot_index)
+        return self._slot_outputs[slot_index]
 
     def _targets(self):
         return [s for s in self.manager.slots if s.present and s.enabled]
@@ -151,12 +290,11 @@ class FanoutOutputDevice(_IsoOutputDevice):
         for channel, note in list(self._active):
             self.note_off(note=note, channel=channel)
         self._active.clear()
-        for slot in self._targets():
-            for channel in range(16):
-                slot.send(
-                    mido.Message("control_change", control=123, value=0,
-                                 channel=channel)
-                )
+        for device in self._slot_outputs.values():
+            device.all_notes_off()
+        for slot in self.manager.slots:
+            if slot.present and slot.index not in self._slot_outputs:
+                _send_all_notes_off(slot)
 
 
 class DummyOutputDevice(_IsoOutputDevice):
@@ -183,3 +321,17 @@ class DummyOutputDevice(_IsoOutputDevice):
 
     def clear(self) -> None:
         self.events.clear()
+
+
+def output_for(output, slot_index: int | None):
+    """Resolve the output device for a project device's slot.
+
+    Falls back to the aggregate output when routing is not available (Dummy devices in
+    tests/dry-run). A routed output with no assigned slot returns None (silent).
+    """
+    factory = getattr(output, "for_device", None)
+    if callable(factory):
+        if slot_index is None:
+            return None
+        return factory(slot_index)
+    return output

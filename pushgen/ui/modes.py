@@ -8,8 +8,9 @@ from __future__ import annotations
 
 NOTE = "note"
 SESSION = "session"
+ADD_DEVICE = "add_device"
 
-MODES = (NOTE, SESSION)
+MODES = (NOTE, SESSION, ADD_DEVICE)
 
 
 class ModeManager:

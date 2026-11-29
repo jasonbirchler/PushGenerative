@@ -193,6 +193,12 @@ flora's rule set and iteration model need to be checked against the source.
 Acceptance: golden string-to-note sequence for each rule set and iteration count; scale lock.
 
 ### M9 - Devices, routing, virtual ports
+Status: implemented. Each `Device` targets one `DeviceSlot`; engines resolve a
+`SlotOutputDevice` with `output_for()` so isobar tracks and the simple engine send only to
+that port. `MidiOutputManager` keeps assignments by port name across hot-plug and can open
+a virtual port (`mido.open_output(name, virtual=True)`), reporting a slot error when the
+backend does not support it. Add Device view lists host ports plus one virtual-port option;
+encoder 1 scrolls, encoder 2 picks the color, and a lower-row button adds the device.
 Work:
 - Per-device routing: each `Device` targets one `DeviceSlot` (replaces broadcast).
 - Add Device view (`BUTTON_ADD_DEVICE`), lists available ports, device color picker.

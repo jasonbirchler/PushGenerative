@@ -14,9 +14,11 @@ from __future__ import annotations
 
 from ..config import (
     DEFAULT_LAUNCH_QUANTIZE_BEATS,
+    DEVICE_COLORS,
     GRID,
     MAX_TEMPO,
     MIN_TEMPO,
+    NUM_DEVICES,
     PALETTE,
     QUANTIZE_BEATS,
 )
@@ -29,11 +31,13 @@ from ..core.events import (
     StepAdvanced,
     drain_into,
 )
-from ..core.state import Clip, default_euclid_params
+from ..core.state import Clip, Device, default_euclid_params
 from ..core.views import view_for
 from ..engine.adapter import EngineAdapter
+from ..midi.output import virtual_port_name
 from ..transport import NullTransport
 from ..ui.controls import (
+    ADD_DEVICE_BUTTON,
     LOWER_ROW_BUTTONS,
     NEW_BUTTON,
     NOTE_BUTTON,
@@ -44,7 +48,7 @@ from ..ui.controls import (
     TEMPO_ENCODER,
 )
 from ..ui.display_model import build_display_model
-from ..ui.modes import NOTE, SESSION, ModeManager
+from ..ui.modes import ADD_DEVICE, NOTE, SESSION, ModeManager
 from ..ui.render import Renderer
 
 
@@ -56,17 +60,21 @@ class Conductor:
         renderer: Renderer,
         transport=None,
         modes: ModeManager | None = None,
+        midi_manager=None,
     ) -> None:
         self.state = state
         self.engine = engine
         self.renderer = renderer
         self.transport = transport or NullTransport()
         self.modes = modes or ModeManager()
+        self.midi_manager = midi_manager
 
         self.playhead: int | None = None
         self.frames_dropped = 0
         self.cursor_device = 0
         self.cursor_row = 0
+        self.add_device_cursor = 0
+        self.add_device_color_index = 0
 
         self._dirty = True
         self._dirty_devices: set[int] = set()
@@ -152,17 +160,80 @@ class Conductor:
             return
         view_for(self.modes.current).on_pad(self, i, j, velocity)
 
+    def next_free_slot(self) -> int | None:
+        used = {device.port for device in self.state.devices if device.port is not None}
+        for index in range(NUM_DEVICES):
+            if index not in used:
+                return index
+        return None
+
+    def add_device_options(self) -> list[str]:
+        """Unassigned host ports plus one virtual-port option (when a slot is free)."""
+        options = list(self.midi_manager.port_options()) if self.midi_manager else []
+        slot = self.next_free_slot()
+        if slot is not None:
+            options.append(f"Virtual: {virtual_port_name(slot)}")
+        return options
+
+    def confirm_add_device(self) -> None:
+        options = self.add_device_options()
+        slot = self.next_free_slot()
+        if not options or slot is None:
+            return
+        self.add_device_cursor = max(0, min(self.add_device_cursor, len(options) - 1))
+        choice = options[self.add_device_cursor]
+        virtual = choice.startswith("Virtual: ")
+        port_name = choice.removeprefix("Virtual: ") if virtual else choice
+        color = DEVICE_COLORS[self.add_device_color_index % len(DEVICE_COLORS)]
+        device = Device(
+            name=port_name,
+            color=color,
+            channel=slot,
+            port=slot,
+        )
+        self.state.devices.append(device)
+        if self.midi_manager is not None:
+            if not virtual:
+                self.midi_manager.release_name(port_name, keep_slot=slot)
+            self.midi_manager.assign(slot, port_name, virtual=virtual)
+        self.cursor_device = len(self.state.devices) - 1
+        self.cursor_row = 0
+        self.modes.set(SESSION)
+        self._dirty = True
+
+    def add_device_lines(self) -> tuple[str, ...]:
+        options = self.add_device_options()
+        if not options:
+            return ("No MIDI ports available",)
+        cursor = max(0, min(self.add_device_cursor, len(options) - 1))
+        window = 4
+        start = max(0, min(cursor - 1, len(options) - window))
+        lines = [
+            f"{'>' if index == cursor else ' '} {options[index]}"
+            for index in range(start, min(len(options), start + window))
+        ]
+        return tuple(lines)
+
     def on_button(self, name: str) -> None:
         if name == NOTE_BUTTON:
             self.modes.set(NOTE)
         elif name == SESSION_BUTTON:
             self.modes.set(SESSION)
+        elif name == ADD_DEVICE_BUTTON:
+            if len(self.state.devices) >= NUM_DEVICES:
+                return
+            self.modes.set(ADD_DEVICE)
+            self.add_device_cursor = 0
+            self.add_device_color_index = 0
         elif name == PLAY_BUTTON:
             self.engine.start()
         elif name == STOP_BUTTON:
             self.engine.stop()
         elif name in LOWER_ROW_BUTTONS:
-            self.cursor_device = LOWER_ROW_BUTTONS.index(name)
+            if self.modes.current == ADD_DEVICE:
+                self.confirm_add_device()
+            else:
+                self.cursor_device = LOWER_ROW_BUTTONS.index(name)
         elif name in QUANTIZE_BUTTONS:
             self.launch_row(self.cursor_row, QUANTIZE_BEATS[name])
         elif name == NEW_BUTTON and self.modes.current == NOTE:
@@ -214,7 +285,19 @@ class Conductor:
                     self._last_pads[i][j] = name
 
         model = build_display_model(
-            self.state, self.modes.current, self.playhead, device_index=self.cursor_device
+            self.state,
+            self.modes.current,
+            self.playhead,
+            device_index=self.cursor_device,
+            info_lines=(
+                self.add_device_lines() if self.modes.current == ADD_DEVICE else None
+            ),
+            title=(
+                f"Add Device: {DEVICE_COLORS[self.add_device_color_index % len(DEVICE_COLORS)]}"
+                if self.modes.current == ADD_DEVICE
+                else None
+            ),
+            header=() if self.modes.current == ADD_DEVICE else None,
         )
         frame = self.renderer.render(model)
         if self.renderer.changed:

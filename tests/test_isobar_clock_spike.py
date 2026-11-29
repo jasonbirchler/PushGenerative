@@ -111,6 +111,18 @@ class TestQuantizedLaunch(unittest.TestCase):
             clock.launch("a", [60], channel=0, quantize=1.0)
         self.assertEqual(len([t for t in clock.timeline.tracks if t.name == "a"]), 1)
 
+    def test_per_track_output_device_routes_notes(self):
+        default = DummyOutputDevice()
+        clock = IsobarClock(120, default)
+        a = DummyOutputDevice()
+        b = DummyOutputDevice()
+        clock.launch("a", [60], output_device=a)
+        clock.launch("b", [70], output_device=b)
+        run_to(clock, 1.0)
+        self.assertTrue(any(e[0] == "note_on" and e[1] == 60 for e in a.events))
+        self.assertTrue(any(e[0] == "note_on" and e[1] == 70 for e in b.events))
+        self.assertEqual(default.events, [])
+
     def test_long_run_no_drift_and_no_stuck_notes(self):
         clock, out = make_clock()
         clock.launch("a", [60, 62, 64, 65], channel=0)

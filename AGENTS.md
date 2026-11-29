@@ -12,9 +12,10 @@ scope; this file only carries context that document does not.
   `.kilo/plans/1795909473723-pushgen-feature-plan.md`. M0 (foundations) is implemented:
   Project/Device/Clip model, sequencer registry (Euclid reference, four stubs), view
   registry, DisplayModel contract. M8 (L-System) is implemented in this lane; arp,
-  turing, and vector remain stubs until their lanes land.
+  turing, and vector remain stubs until their lanes land. M9 (devices, per-device routing,
+  virtual ports) is implemented in this lane.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
-  RPi benchmarking (M14). Per-device routing and virtual ports are M9.
+  RPi benchmarking (M14).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - `main` has no commits yet (initial skeleton was uncommitted). Do not commit unless asked.
 
@@ -46,15 +47,15 @@ python3 -m pushgen.app                     # real Push 2 + up to 8 MIDI devices
 pushgen/app.py            CLI, owner-thread loop: drain -> refresh -> hot-plug -> sleep
 pushgen/core/events.py    Event dataclasses + make_queue/drain_into
 pushgen/core/conductor.py only writer of state and only caller of transport/push; holds the cursor
-pushgen/core/state.py     ProjectState -> Device (color, channel, muted, active_row) -> Clip
-                          (sequencer key, params dict, swing); Euclid params live in Clip.params
-pushgen/core/views/       per-mode pad/encoder handlers (NoteView, SessionView); registry by mode
+pushgen/core/state.py     ProjectState -> Device (color, channel, port slot, muted, active_row)
+                          -> Clip (sequencer key, params dict, swing); Euclid params live in Clip.params
+pushgen/core/views/       per-mode pad/encoder handlers (NoteView, SessionView, AddDeviceView)
 pushgen/ui/controls.py    Push 2 control names used by views
 pushgen/sequencers/       Sequencer interface + registry; euclid.py is the reference,
                           lsystem.py is implemented, arp/turing/vector are stubs for their lanes
 pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
-pushgen/midi/output.py    DeviceSlot, MidiOutputManager, FanoutOutputDevice, Dummy
+pushgen/midi/output.py    DeviceSlot, MidiOutputManager, SlotOutputDevice, FanoutOutputDevice, Dummy
 pushgen/transport.py      PushTransport (push2-python), NullTransport
 pushgen/ui/               input.py (callbacks -> events), modes.py, render.py (numpy BGR565)
 tests/                    per-module unittest classes, run via pytest
@@ -92,10 +93,13 @@ tests/                    per-module unittest classes, run via pytest
 - isobar rebuilds must not `clear()`/re-schedule the timeline. `IsobarClock` (`engine/isobar_clock.py`)
   keeps one named track per sequencer lane: relaunch and stop are named quantized updates,
   removal is `unschedule`. isobar emits `numpy` ints for note numbers; do not assume `int`.
-- `FanoutOutputDevice` subclasses isobar's `OutputDevice` but overrides `all_notes_off` to
-  target active notes + CC123 instead of 16x128 note-offs.
-- Routing model v0: broadcast every event to all present/enabled slots, differentiated by
-  MIDI channel. Do not add per-device routing without a feature decision.
+- `FanoutOutputDevice` subclasses isobar's `OutputDevice`. Engines resolve a
+  `SlotOutputDevice` per device with `output_for(output, device.port)`; the aggregate
+  object still clears every slot on `all_notes_off`.
+- Routing: each `Device.port` targets one `DeviceSlot`; assignments are kept by port name
+  across hot-plug. `Device.port=None` (and a routed output) means the device is silent.
+  Virtual ports use `mido.open_output(name, virtual=True)` and report a slot error when
+  the backend does not support it.
 - Tests must stay hardware-free: use `NullTransport` and `DummyOutputDevice`. Engine tests
   use short real sleeps; avoid tightening timings that could flake under load.
 
