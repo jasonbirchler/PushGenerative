@@ -10,6 +10,11 @@ from ...config import (
     PAD_NOTE_BASE,
     PAD_NOTE_ROW_INTERVAL,
     RATE_DIVISIONS,
+    TURING_DEFAULT_LENGTH,
+    TURING_DEFAULT_PROBABILITY,
+    TURING_MAX_LENGTH,
+    TURING_MIN_LENGTH,
+    TURING_OCTAVES,
 )
 from ...ui.controls import SWING_ENCODER, TRACK_ENCODERS
 from ..scale import scale_pitch_classes
@@ -17,6 +22,7 @@ from .base import View
 
 RATE_KEYS = tuple(RATE_DIVISIONS)
 NOTE_SEQUENCERS = ("euclid", "arp")
+ENCODER_SEQUENCERS = ("euclid", "arp", "turing")
 MAX_SWING = 100
 
 
@@ -71,6 +77,27 @@ def _edit_arp(params, slot: int, delta: int) -> bool:
     return True
 
 
+def _edit_turing(params, slot: int, delta: int) -> bool:
+    params.setdefault("probability", TURING_DEFAULT_PROBABILITY)
+    params.setdefault("length", TURING_DEFAULT_LENGTH)
+    params.setdefault("rate", RATE_KEYS[0])
+    params.setdefault("octaves", TURING_OCTAVES[0])
+    if slot == 0:
+        params["probability"] = _clamp(params["probability"] + delta, 0, 100)
+    elif slot == 1:
+        params["length"] = _clamp(params["length"] + delta, TURING_MIN_LENGTH,
+                                  TURING_MAX_LENGTH)
+    elif slot == 2:
+        params["rate"] = _cycle(RATE_KEYS, params["rate"], delta)
+    elif slot == 3:
+        params["octaves"] = _clamp(
+            params["octaves"] + delta, TURING_OCTAVES[0], TURING_OCTAVES[-1]
+        )
+    else:
+        return False
+    return True
+
+
 class NoteView(View):
     name = "note"
 
@@ -89,7 +116,7 @@ class NoteView(View):
 
     def on_encoder(self, conductor, name: str, delta: int) -> None:
         clip = conductor.cursor_clip()
-        if not _note_clip(clip):
+        if clip is None or clip.sequencer not in ENCODER_SEQUENCERS:
             return
         changed = False
         if name == SWING_ENCODER:
@@ -99,6 +126,8 @@ class NoteView(View):
             slot = TRACK_ENCODERS.index(name)
             if clip.sequencer == "arp":
                 changed = _edit_arp(clip.params, slot, delta)
+            elif clip.sequencer == "turing":
+                changed = _edit_turing(clip.params, slot, delta)
             elif _editable(clip):
                 changed = _edit_euclid(clip.params, slot, delta)
         if changed:

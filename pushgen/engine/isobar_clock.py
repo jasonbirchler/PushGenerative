@@ -25,7 +25,7 @@ class IsobarClock:
 
     @property
     def running(self) -> bool:
-        return bool(self.timeline.running)
+        return bool(self.timeline.is_running)
 
     def start(self) -> None:
         if not self.running:
@@ -45,10 +45,9 @@ class IsobarClock:
         return {t.name for t in self.timeline.tracks if t.name is not None}
 
     def launch(self, key: str, notes, channel: int = 0, quantize: float = 0.0,
-               step_beats: float = STEP_BEATS, velocity: int = DEFAULT_VELOCITY,
-               output_device=None):
+               step_beats: float = STEP_BEATS, velocity: int = DEFAULT_VELOCITY):
         self._cancel_pending(self._track(key))
-        track = self.timeline.schedule(
+        return self.timeline.schedule(
             {
                 "note": iso.PLoop(iso.PSequence(list(notes))),
                 "duration": step_beats,
@@ -58,11 +57,7 @@ class IsobarClock:
             name=key,
             replace=True,
             quantize=quantize,
-            output_device=output_device,
         )
-        if output_device is not None and track.output_device is not output_device:
-            track.set_output_device(output_device)
-        return track
 
     def stop_lane(self, key: str, quantize: float = 0.0) -> None:
         track = self._track(key)

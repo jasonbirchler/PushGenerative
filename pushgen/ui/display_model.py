@@ -15,7 +15,14 @@ from ..config import (
     ARP_DIRECTIONS,
     ARP_OCTAVES,
     RATE_DIVISIONS,
+    TURING_DEFAULT_LENGTH,
+    TURING_DEFAULT_OCTAVES,
+    TURING_DEFAULT_PROBABILITY,
+    TURING_DEFAULT_RATE,
+    TURING_MAX_LENGTH,
+    TURING_OCTAVES,
 )
+from ..sequencers.turing import turing_sequence
 
 _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -74,11 +81,32 @@ def _arp_cells(clip) -> tuple[HeaderCell, ...]:
     return tuple(cells[:8])
 
 
+def _turing_cells(clip) -> tuple[HeaderCell, ...]:
+    params = clip.params
+    probability = params.get("probability", TURING_DEFAULT_PROBABILITY)
+    length = params.get("length", TURING_DEFAULT_LENGTH)
+    octaves = params.get("octaves", TURING_DEFAULT_OCTAVES)
+    rate = str(params.get("rate", TURING_DEFAULT_RATE))
+    cells = [
+        HeaderCell("Prob", str(probability), fill=_fill(probability, 100)),
+        HeaderCell("Len", str(length), fill=_fill(length, TURING_MAX_LENGTH)),
+        HeaderCell("Rate", rate, fill=_rate_fill(rate)),
+        HeaderCell("Oct", str(octaves), fill=_fill(octaves, TURING_OCTAVES[-1])),
+        HeaderCell("Swing", str(clip.swing), fill=_fill(clip.swing, 100)),
+        HeaderCell("Length", f"{clip.length_bars} bar", fill=_fill(clip.length_bars, 4)),
+        HeaderCell("Seq", clip.sequencer.title()),
+        HeaderCell("", ""),
+    ]
+    return tuple(cells[:8])
+
+
 def _header_cells(clip) -> tuple[HeaderCell, ...]:
     if clip is None:
         return tuple(HeaderCell("", "") for _ in range(8))
     if clip.sequencer == "arp":
         return _arp_cells(clip)
+    if clip.sequencer == "turing":
+        return _turing_cells(clip)
 
     params = clip.params
     rate = str(params.get("rate", ""))
@@ -105,24 +133,12 @@ def _fill(value, maximum: int) -> int:
         return 0
 
 
-def format_tempo(tempo) -> str:
-    """Whole BPM as an integer, otherwise one decimal (tempo is 0.1-BPM precise)."""
-    tempo = float(tempo)
-    return f"{tempo:.0f}" if tempo == int(tempo) else f"{tempo:.1f}"
-
-
 def build_display_model(
-    state,
-    view_name: str,
-    playhead: int | None,
-    device_index: int = 0,
-    info_lines: tuple[str, ...] | None = None,
-    title: str | None = None,
-    header: tuple[HeaderCell, ...] | None = None,
+    state, view_name: str, playhead: int | None, device_index: int = 0
 ) -> DisplayModel:
     root = _NOTE_NAMES[state.root % 12]
-    info = info_lines or (
-        f"Tempo {format_tempo(state.tempo)}",
+    info = (
+        f"Tempo {state.tempo}",
         f"Root {root}",
         f"Scale {state.scale.title()}",
         state.name,
@@ -134,6 +150,8 @@ def build_display_model(
         notes = ()
     elif clip.sequencer == "arp":
         notes = tuple(int(n) for n in clip.params.get("notes", ARP_DEFAULT_NOTES))
+    elif clip.sequencer == "turing":
+        notes = tuple(turing_sequence(clip.params, state))
     else:
         notes = tuple(int(n) for n in clip.params.get("notes", ()))
 
@@ -147,9 +165,9 @@ def build_display_model(
         for d in state.devices
     )
     return DisplayModel(
-        title=title or view_name.capitalize(),
+        title=view_name.capitalize(),
         info_lines=info,
-        header=_header_cells(clip) if header is None else header,
+        header=_header_cells(clip),
         footer=footer,
         playhead=playhead,
         notes=notes,

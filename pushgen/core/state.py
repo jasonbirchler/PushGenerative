@@ -12,7 +12,6 @@ from ..config import (
     DEFAULT_ROOT,
     DEFAULT_SCALE,
     DEFAULT_TEMPO,
-    DEFAULT_VOLUME,
     DEVICE_COLORS,
     EUCLID_DEFAULT_NOTES,
     EUCLID_DEFAULT_PULSES,
@@ -48,12 +47,8 @@ class Device:
     name: str
     color: str
     channel: int = 0
-    port: int | None = None
     muted: bool = False
-    volume: int = DEFAULT_VOLUME
     active_row: int | None = None
-    mapping: str | None = None
-    cc_values: dict[int, int] = field(default_factory=dict)
     clips: list[Clip] = field(default_factory=list)
 
     def clip_at(self, row: int) -> Clip | None:
@@ -75,11 +70,9 @@ class Device:
 @dataclass
 class ProjectState:
     name: str = "Untitled"
-    tempo: float = DEFAULT_TEMPO
+    tempo: int = DEFAULT_TEMPO
     scale: str = DEFAULT_SCALE
     root: int = DEFAULT_ROOT
-    master_volume: int = DEFAULT_VOLUME
-    open_last_project: bool = True
     devices: list[Device] = field(default_factory=list)
 
     def device(self, col: int) -> Device | None:
@@ -99,7 +92,6 @@ class ProjectState:
                 name=f"Device {i + 1}",
                 color=DEVICE_COLORS[i % len(DEVICE_COLORS)],
                 channel=i,
-                port=i,
             )
             for i in range(NUM_DEVICES)
         ]

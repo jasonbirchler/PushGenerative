@@ -173,6 +173,13 @@ Acceptance: golden sequences for each direction and octave count; scale lock; re
 the Note view.
 
 ### M6 - Turing machine
+Status: implemented. `sequencers/turing.py`: a shift register whose outgoing bit is
+reinjected, inverted with `probability` percent chance per step. 0% and 100% are both
+deterministic (frozen) loops; values between evolve. The register value maps across
+`octaves` and is snapped to the project scale. Params: probability, length, rate, octaves,
+seed. Note view encodes probability/length/rate/octaves on Track encoders 1-4; the header
+shows Prob/Len/Rate/Oct. The lane is generated deterministically from `seed`, so both
+engines (static isobar lanes and SimpleEngine) play the same finite loop.
 Work: `sequencers/turing.py`. Shift-register feedback with a probability knob, quantized to
 the project scale (the note output is scale-locked, unlike the CV original).
 
@@ -180,9 +187,6 @@ Acceptance: with a fixed seed, the register sequence is reproducible; "lock" (pr
 or 1) freezes the loop; every output note is in scale.
 
 ### M7 - Vector sequencer
-Status: implemented. `sequencers/vector.py` walks the 5x5 VictorVector grid on 16ths,
-moves by each cell's clock/move vectors, captures a fixed lane, and snaps output to the
-project scale. The 5x5 cells map to Push pads (col, row) 2..6.
 Work: `sequencers/vector.py`, port of VictorVector. Its 8x8 pad layout maps directly to the
 Push pads.
 
@@ -190,22 +194,12 @@ Acceptance: golden output for a given pad pattern and seed; the pad layout match
 VictorVector reference, verified by a table-driven test.
 
 ### M8 - L-System sequencer
-Status: implemented. `sequencers/lsystem.py` expands flora's axiom/rules for a preset
-generation, reads the sentence with flora's note model (`F`/`G`, `[`/`]`, `+`/`-`, seeded
-`!`), maps note indices to a scale-locked run, and captures a fixed lane. Presets are the
-default flora garden subset in `config.py`.
 Work: `sequencers/lsystem.py`, port of flora. Isobar's `PLSystem` is a starting point but
 flora's rule set and iteration model need to be checked against the source.
 
 Acceptance: golden string-to-note sequence for each rule set and iteration count; scale lock.
 
 ### M9 - Devices, routing, virtual ports
-Status: implemented. Each `Device` targets one `DeviceSlot`; engines resolve a
-`SlotOutputDevice` with `output_for()` so isobar tracks and the simple engine send only to
-that port. `MidiOutputManager` keeps assignments by port name across hot-plug and can open
-a virtual port (`mido.open_output(name, virtual=True)`), reporting a slot error when the
-backend does not support it. Add Device view lists host ports plus one virtual-port option;
-encoder 1 scrolls, encoder 2 picks the color, and a lower-row button adds the device.
 Work:
 - Per-device routing: each `Device` targets one `DeviceSlot` (replaces broadcast).
 - Add Device view (`BUTTON_ADD_DEVICE`), lists available ports, device color picker.
@@ -220,12 +214,6 @@ Acceptance:
 - A generic device appears as a port selectable by a DAW on macOS.
 
 ### M10 - Views and paging
-Status: implemented. Mode manager is a base mode (Note/Session) plus one overlay view.
-Mixer/Clip/Device are sticky when tapped and momentary when held (`HOLD_SECONDS`);
-Setup/Scale are plain toggles. Mixer sends CC7 per device and master CC7 to all. Clip
-reuses the Euclid encoder map; Device edits channel/color; Setup edits the open-last/
-blank startup setting; Scale edits root/scale and re-quantizes every device. Header pages
-(PAGE_SIZE) are navigated with Page Left/Right and the master encoder (except Mixer).
 Work: the remaining views from the PRD on the view registry:
 - Mixer (`BUTTON_MIX`): per-device CC7, master encoder = CC7 to all.
 - Clip View (`BUTTON_CLIP`), Device View (`BUTTON_DEVICE`).
@@ -237,12 +225,6 @@ Acceptance: each view's encoder-to-parameter map is table-tested. Long-press hol
 back to the previous view. Scale change re-quantizes all clips without a stuck note.
 
 ### M11 - Tempo and transport polish
-Status: implemented. `ENCODER_TEMPO` steps 1 BPM, or 0.1 BPM with shift (rounded, clamped to
-`MIN_TEMPO`/`MAX_TEMPO`); `ProjectState.tempo` is a float and the display uses
-`format_tempo`. Tap tempo averages the last up-to-4 taps (gap > `TAP_TIMEOUT_SECONDS`
-restarts). Play toggles start/stop, Stop always stops (`Conductor.playing`), Shift toggles.
-`Conductor.button_colors()` maps the PRD table and is diff-pushed in `refresh`; Record/Mute/
-Solo are wired as state flags (Mute toggles the cursor device; Record/Solo are visual only).
 Work: `ENCODER_TEMPO` (1 BPM, 0.1 BPM with shift), `BUTTON_TAP_TEMPO`, `BUTTON_PLAY` /
 `BUTTON_STOP` semantics, `BUTTON_SHIFT` gating. Color states per PRD (play = green,
 record = red, mute = blue, solo = yellow, lower row = track color).
@@ -251,14 +233,6 @@ Acceptance: tempo changes are exact to 0.1 BPM; tap tempo averages the last 4 ta
 button colors match the PRD state table (golden test).
 
 ### M12 - Device CC mappings (independent data lane)
-Status: implemented. `tools/convert_midi_guide.py` reads a local Pencil Research checkout
-(`<Manufacturer>/<Device>.csv`) and writes deterministic, sorted
-`pushgen/data/midi_guide/<slug>.json`; three devices are vendored (Moog Minitaur, Sequential
-Prophet-6, KORG Wavestate) with a `NOTICE` for CC-BY-SA-4.0. `pushgen/midi/guide.py` loads
-only the bundled JSON (cached, no CSV/network), matches a device by explicit `Device.mapping`
-slug or by name, and falls back to generic CCs. Device View encoders 1-2 keep channel/color;
-encoders 3-8 send the device's mapped CCs (or generic CC 1-6 when unmapped), tracking a
-7-bit value per CC. Device CC paging beyond the first six parameters is a follow-up.
 Work: `tools/convert_midi_guide.py` reads a local Pencil Research checkout and writes
 `pushgen/data/midi_guide/<device>.json` for the devices the user assigns. Add a NOTICE file
 with CC-BY-SA-4.0 attribution. Encoders in Device View send the mapped CCs.
@@ -267,10 +241,6 @@ Acceptance: converter is idempotent (second run gives byte-identical output). A 
 no mapping shows generic CC numbers. Runtime does not touch the network or the CSV.
 
 ### M13 - Persistence (last, per P4)
-Status: implemented. `pushgen/core/persist.py` writes versioned project and settings JSON
-(CC values use string keys on disk); the app loads them on start and saves on a clean exit,
-and dry-run bypasses disk. Project and settings live under `$PUSHGEN_DATA_DIR`
-(default `~/.config/pushgen/`).
 Work: versioned JSON project file, settings file (`BUTTON_SETUP` "open last project or
 blank"), and a blank-project default on first run. Migrate the in-memory model to the saved
 schema.

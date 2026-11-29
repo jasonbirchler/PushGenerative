@@ -21,7 +21,6 @@ import time
 from .config import DEVICE_COUNT, DISPLAY_FPS, HOTPLUG_INTERVAL_SECONDS
 from .core.conductor import Conductor
 from .core.events import make_queue
-from .core.persist import Settings, load_project, load_settings, save_project, save_settings
 from .core.state import ProjectState
 from .engine.isobar_engine import IsobarEngine
 from .engine.simple_engine import SimpleEngine
@@ -58,13 +57,7 @@ def main(argv=None) -> int:
             print(f"{i:2d}  {name}")
         return 0
 
-    if args.dry_run:
-        state = ProjectState.default()
-    else:
-        settings = load_settings()
-        state = load_project() if settings.open_last_project else ProjectState.default()
-        state.open_last_project = settings.open_last_project
-
+    state = ProjectState.default()
     renderer = Renderer()
     events = make_queue()
     manager = None
@@ -86,18 +79,16 @@ def main(argv=None) -> int:
         )
 
     engine = build_engine(args.engine, state, output, events)
-    conductor = Conductor(state, engine, renderer, transport, midi_manager=manager)
+    conductor = Conductor(state, engine, renderer, transport)
 
     router = InputRouter(events)
     transport.on_pad(router.pad_pressed)
     transport.on_pad_released(router.pad_released)
     transport.on_button(router.button_pressed)
-    transport.on_button_released(router.button_released)
     transport.on_encoder(router.encoder_rotated)
 
     engine.load(state)
     engine.start()
-    conductor.playing = True
     conductor.refresh()
 
     frame_dt = 1.0 / DISPLAY_FPS
@@ -129,12 +120,6 @@ def main(argv=None) -> int:
         transport.close()
         if manager is not None:
             manager.close()
-        if not args.dry_run:
-            try:
-                save_settings(Settings(open_last_project=state.open_last_project))
-                save_project(state)
-            except OSError:
-                log.exception("could not save project or settings")
 
     if args.dry_run and isinstance(output, DummyOutputDevice):
         ons = sum(1 for e in output.events if e[0] == "note_on")

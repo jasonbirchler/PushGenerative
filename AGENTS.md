@@ -11,20 +11,9 @@ scope; this file only carries context that document does not.
 - Feature set is defined by `product_requirements.md`; delivery order is in
   `.kilo/plans/1795909473723-pushgen-feature-plan.md`. Implemented: M0 (foundations),
   M1 (clock spike), M2 (Euclid), M3 (Session/Note wiring), M4 (display layout),
-  M5 (Arp), M7 (Vector), M8 (L-System), M9 (devices, per-device routing, virtual ports),
-  M10 (Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging, scale re-quantize),
-  M11 (tempo 0.1-BPM with shift, tap tempo, play/stop toggle, shift, PRD button
-  color table), M12 (device CC mappings: converter, vendored JSON, Device view CC
-  sending, generic fallback), and M13 (versioned JSON project + global settings,
-  blank/default fallback on first run or corrupt file). Turing is still a stub.
-- M12 data: `tools/convert_midi_guide.py` vendors `<Manufacturer>/<Device>.csv` from a local
-  Pencil Research checkout into `pushgen/data/midi_guide/*.json` (CC-BY-SA-4.0, see the
-  NOTICE there). Runtime loads only the JSON via `pushgen/midi/guide.py`.
-- M13 data: project and settings JSON live under `$PUSHGEN_DATA_DIR` (default
-  `~/.config/pushgen/`); see `pushgen/core/persist.py`. The app loads on start and saves on
-  a clean exit; dry-run never touches these files.
-- Explicitly deferred: external MIDI-clock follow (out of scope v1), RPi benchmarking
-  (M14), and Device CC paging beyond the first six parameters.
+  M5 (Arp), and M6 (Turing). Vector and L-System are still stubs.
+- Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
+  RPi benchmarking (M14). Per-device routing and virtual ports are M9.
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - `main` has no commits yet (initial skeleton was uncommitted). Do not commit unless asked.
 
@@ -56,20 +45,15 @@ python3 -m pushgen.app                     # real Push 2 + up to 8 MIDI devices
 pushgen/app.py            CLI, owner-thread loop: drain -> refresh -> hot-plug -> sleep
 pushgen/core/events.py    Event dataclasses + make_queue/drain_into
 pushgen/core/conductor.py only writer of state and only caller of transport/push; holds the cursor
-pushgen/core/state.py     ProjectState -> Device (color, channel, port slot, muted, active_row)
-                          -> Clip (sequencer key, params dict, swing); Euclid params live in Clip.params
-pushgen/core/persist.py   versioned project/settings JSON (M13): load/save, blank fallback
-pushgen/core/views/       per-mode handlers: NoteView, SessionView, AddDeviceView,
-                          MixerView, ClipView, DeviceView, SetupView, ScaleView
+pushgen/core/state.py     ProjectState -> Device (color, channel, muted, active_row) -> Clip
+                          (sequencer key, params dict, swing); Euclid params live in Clip.params
+pushgen/core/views/       per-mode pad/encoder handlers (NoteView, SessionView); registry by mode
 pushgen/ui/controls.py    Push 2 control names used by views
-pushgen/sequencers/       Sequencer interface + registry; euclid.py, arp.py, vector.py,
-                          and lsystem.py are implemented, turing is a stub for its lane
+pushgen/sequencers/       Sequencer interface + registry; euclid.py and arp.py are
+                          implemented, turing/vector/lsystem are stubs for their lanes
 pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
-pushgen/midi/output.py    DeviceSlot, MidiOutputManager, SlotOutputDevice, FanoutOutputDevice, Dummy
-pushgen/midi/guide.py     device CC mappings from vendored JSON (M12); no CSV/network
-pushgen/data/midi_guide/  vendored <slug>.json + NOTICE (CC-BY-SA-4.0)
-tools/convert_midi_guide.py  CSV -> JSON converter (idempotent; run manually)
+pushgen/midi/output.py    DeviceSlot, MidiOutputManager, FanoutOutputDevice, Dummy
 pushgen/transport.py      PushTransport (push2-python), NullTransport
 pushgen/ui/               input.py (callbacks -> events), modes.py, render.py (numpy BGR565)
 tests/                    per-module unittest classes, run via pytest
@@ -107,13 +91,10 @@ tests/                    per-module unittest classes, run via pytest
 - isobar rebuilds must not `clear()`/re-schedule the timeline. `IsobarClock` (`engine/isobar_clock.py`)
   keeps one named track per sequencer lane: relaunch and stop are named quantized updates,
   removal is `unschedule`. isobar emits `numpy` ints for note numbers; do not assume `int`.
-- `FanoutOutputDevice` subclasses isobar's `OutputDevice`. Engines resolve a
-  `SlotOutputDevice` per device with `output_for(output, device.port)`; the aggregate
-  object still clears every slot on `all_notes_off`.
-- Routing: each `Device.port` targets one `DeviceSlot`; assignments are kept by port name
-  across hot-plug. `Device.port=None` (and a routed output) means the device is silent.
-  Virtual ports use `mido.open_output(name, virtual=True)` and report a slot error when
-  the backend does not support it.
+- `FanoutOutputDevice` subclasses isobar's `OutputDevice` but overrides `all_notes_off` to
+  target active notes + CC123 instead of 16x128 note-offs.
+- Routing model v0: broadcast every event to all present/enabled slots, differentiated by
+  MIDI channel. Do not add per-device routing without a feature decision.
 - Tests must stay hardware-free: use `NullTransport` and `DummyOutputDevice`. Engine tests
   use short real sleeps; avoid tightening timings that could flake under load.
 

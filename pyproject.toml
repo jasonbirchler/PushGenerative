@@ -18,9 +18,6 @@ dev = ["pytest>=7", "ruff>=0.4"]
 [tool.setuptools.packages.find]
 include = ["pushgen*"]
 
-[tool.setuptools.package-data]
-pushgen = ["data/midi_guide/*.json", "data/midi_guide/NOTICE"]
-
 [tool.ruff]
 line-length = 100
 target-version = "py310"

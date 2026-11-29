@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from ..core.events import (
     ButtonPressed,
-    ButtonReleased,
     EncoderRotated,
     Event,
     PadPressed,
@@ -33,9 +32,6 @@ class InputRouter:
 
     def button_pressed(self, name: str) -> None:
         self._put(ButtonPressed(name))
-
-    def button_released(self, name: str) -> None:
-        self._put(ButtonReleased(name))
 
     def encoder_rotated(self, name: str, delta: int) -> None:
         self._put(EncoderRotated(name, delta))
