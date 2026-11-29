@@ -21,19 +21,15 @@ class TestIsobarEngine(unittest.TestCase):
         engine.load(state)
         engine.start()
         time.sleep(0.3)
-        engine.load(state)  # stop -> clear -> schedule -> start
+        engine.load(state)
         time.sleep(0.3)
         engine.stop()
         self.assertTrue(any(e[0] == "note_on" for e in out.events))
         self.assertIn(("all_notes_off",), out.events)
 
-    def test_muted_track_is_skipped(self):
+    def test_muted_device_is_skipped(self):
         state = ProjectState.default()
-        for track in state.tracks:
-            for step in track.steps:
-                step.on = False
-        state.tracks[0].muted = True
-        state.tracks[0].steps[0].on = True
+        state.devices[0].muted = True
         out = DummyOutputDevice()
         engine = IsobarEngine(state, out)
         engine.load(state)

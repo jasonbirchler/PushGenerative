@@ -8,6 +8,15 @@ from pushgen.engine.simple_engine import SimpleEngine, euclidean
 from pushgen.midi.output import DummyOutputDevice
 
 
+def only_clip_step(state, index=0, probability=1.0):
+    clip = state.devices[0].clips[0]
+    for s in clip.steps:
+        s.on = False
+    clip.steps[index].on = True
+    clip.steps[index].probability = probability
+    return clip
+
+
 class TestEuclidean(unittest.TestCase):
     def test_counts(self):
         self.assertEqual(sum(euclidean(3, 8)), 3)
@@ -28,7 +37,6 @@ class TestDummyOutput(unittest.TestCase):
 class TestSimpleEngine(unittest.TestCase):
     def test_emits(self):
         state = ProjectState.default()
-        state.tracks[0].steps[0].on = True
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -38,11 +46,7 @@ class TestSimpleEngine(unittest.TestCase):
 
     def test_probability_zero_is_silent(self):
         state = ProjectState.default()
-        for track in state.tracks:
-            for s in track.steps:
-                s.on = False
-        state.tracks[0].steps[0].on = True
-        state.tracks[0].steps[0].probability = 0.0
+        only_clip_step(state, 0, probability=0.0)
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -50,13 +54,10 @@ class TestSimpleEngine(unittest.TestCase):
         engine.stop()
         self.assertFalse(any(e[0] == "note_on" for e in out.events))
 
-    def test_muted_track_is_silent(self):
+    def test_muted_device_is_silent(self):
         state = ProjectState.default()
-        for track in state.tracks:
-            for s in track.steps:
-                s.on = False
-        state.tracks[0].steps[0].on = True
-        state.tracks[0].muted = True
+        only_clip_step(state, 0)
+        state.devices[0].muted = True
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -67,10 +68,9 @@ class TestSimpleEngine(unittest.TestCase):
     def test_seeded_determinism(self):
         def run(seed):
             state = ProjectState.default()
-            for track in state.tracks:
-                for s in track.steps:
-                    s.on = True
-                    s.probability = 0.5
+            for s in state.devices[0].clips[0].steps:
+                s.on = True
+                s.probability = 0.5
             out = DummyOutputDevice()
             engine = SimpleEngine(state, out, seed=seed)
             for step in range(NUM_STEPS):
@@ -97,10 +97,7 @@ class TestSimpleEngine(unittest.TestCase):
 
     def test_gate_release(self):
         state = ProjectState.default()
-        for track in state.tracks:
-            for s in track.steps:
-                s.on = False
-        state.tracks[0].steps[0].on = True
+        only_clip_step(state, 0)
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
         engine.start()
@@ -112,9 +109,11 @@ class TestSimpleEngine(unittest.TestCase):
 class TestProjectState(unittest.TestCase):
     def test_default_shape(self):
         state = ProjectState.default()
-        self.assertEqual(len(state.tracks), 8)
-        self.assertEqual(len(state.tracks[0].steps), NUM_STEPS)
-        self.assertFalse(state.tracks[0].muted)
+        self.assertEqual(len(state.devices), 8)
+        clip = state.active_clip(state.devices[0])
+        self.assertIsNotNone(clip)
+        self.assertEqual(len(clip.steps), NUM_STEPS)
+        self.assertFalse(state.devices[0].muted)
 
 
 if __name__ == "__main__":

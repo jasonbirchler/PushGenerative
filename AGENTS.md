@@ -8,10 +8,13 @@ scope; this file only carries context that document does not.
 
 - Structural scaffolding is implemented (transport, owner-thread conductor, event queue,
   simple + isobar engines, diffed BGR565 renderer, 8-port MIDI fan-out, modes, tests).
-- Generative feature set is **TBD**. Do not invent features; keep the `EngineAdapter`
-  boundary and `ProjectState` shape stable.
-- Explicitly deferred: persistence, external MIDI-clock follow, encoder ring LEDs,
-  per-device routing tables, RPi benchmarking.
+- Feature set is defined by `product_requirements.md`; delivery order is in
+  `.kilo/plans/1795909473723-pushgen-feature-plan.md`. M0 (foundations) is implemented:
+  Project/Device/Clip model, sequencer registry (Euclid reference, four stubs), view
+  registry, DisplayModel contract.
+- Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
+  RPi benchmarking (M14). Per-device routing and virtual ports are M9.
+- Encoders have no LEDs on Push 2; there is no encoder LED work.
 - `main` has no commits yet (initial skeleton was uncommitted). Do not commit unless asked.
 
 ## Environment & commands
@@ -42,7 +45,12 @@ python3 -m pushgen.app                     # real Push 2 + up to 8 MIDI devices
 pushgen/app.py            CLI, owner-thread loop: drain -> refresh -> hot-plug -> sleep
 pushgen/core/events.py    Event dataclasses + make_queue/drain_into
 pushgen/core/conductor.py only writer of state and only caller of transport/push
-pushgen/core/state.py     ProjectState / Track (muted) / Step, 8 x 16 defaults
+pushgen/core/state.py     ProjectState (tempo/scale/root) -> Device (color, channel, muted)
+                          -> Clip (sequencer key, steps); Step is the euclid grid cell
+pushgen/core/views/       per-mode pad handlers (NoteView, SessionView); registry by mode
+pushgen/sequencers/       Sequencer interface + registry; euclid.py is the reference,
+                          arp/turing/vector/lsystem are stubs for their lanes
+pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
 pushgen/midi/output.py    DeviceSlot, MidiOutputManager, FanoutOutputDevice, Dummy
 pushgen/transport.py      PushTransport (push2-python), NullTransport
@@ -73,8 +81,11 @@ tests/                    per-module unittest classes, run via pytest
 - `render()` output must be shape `(960, 160)` uint16 BGR565 (`.T` of the 160x960 canvas).
   RGB frame format is seconds-slow; never use it for live UI.
 - isobar `Timeline` requires an output device at construction (pass `DummyOutputDevice` in
-  tests/dry-run). It has no public `schedule_action`; playhead is derived from
-  `timeline.current_time` in beats (one isobar "step" = one beat here).
+  tests/dry-run). Quantized launch is available via public
+  `Timeline.schedule(params, name=..., replace=True, quantize=N)` (see `track.py` update).
+  Playhead: `IsobarEngine.current_step()` divides `timeline.current_time` (beats) by
+  `STEP_BEATS`; keep this in sync with the event duration.
+- isobar `Track` params use `"channel"` (EVENT_CHANNEL); the engine sets it from the device.
 - isobar rebuilds must stop the running timeline before `clear()`/re-schedule, then restart,
   or tracks double-schedule. isobar emits `numpy` ints for note numbers; do not assume `int`.
 - `FanoutOutputDevice` subclasses isobar's `OutputDevice` but overrides `all_notes_off` to

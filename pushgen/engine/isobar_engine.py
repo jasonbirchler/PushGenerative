@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import isobar as iso
 
-from ..config import NUM_STEPS
+from ..config import NUM_STEPS, STEP_BEATS
 from .adapter import EngineAdapter
 
 
@@ -51,19 +51,19 @@ class IsobarEngine(EngineAdapter):
             self.timeline.set_tempo(self.tempo)
 
         if self.state is not None:
-            for track in self.state.tracks:
-                if track.muted:
+            for device in self.state.devices:
+                clip = self.state.active_clip(device)
+                if device.muted or clip is None or not clip.steps:
                     continue
-                notes = [s.note if s.on else None for s in track.steps[:NUM_STEPS]]
-                if not notes:
-                    continue
+                notes = [s.note if s.on else None for s in clip.steps]
                 pattern = iso.PLoop(iso.PSequence(notes))
                 self.timeline.schedule(
                     {
                         "note": pattern,
-                        "duration": 0.25,
+                        "duration": STEP_BEATS,
+                        "channel": device.channel,
                         "amplitude": iso.PSequence(
-                            [s.velocity for s in track.steps[:NUM_STEPS]] or [100]
+                            [s.velocity for s in clip.steps] or [100]
                         ),
                     }
                 )
@@ -75,7 +75,7 @@ class IsobarEngine(EngineAdapter):
         if self.timeline is None or not self.timeline.is_running:
             return None
         try:
-            return int(self.timeline.current_time) % max(1, NUM_STEPS)
+            return int(self.timeline.current_time / STEP_BEATS) % max(1, NUM_STEPS)
         except Exception:
             return None
 

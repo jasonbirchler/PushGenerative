@@ -1,7 +1,8 @@
 # Architecture: Generative MIDI Sequencer on Ableton Push 2
 
-Status: context document for planning agents. Feature set of the sequencer is **TBD**;
-this document fixes the *structural* pieces and the *decisions* that must be made, with a
+Status: context document for planning agents. The feature set is defined by
+`product_requirements.md`; the delivery plan is `.kilo/plans/1795909473723-pushgen-feature-plan.md`.
+This document fixes the *structural* pieces and the *decisions* that must be made, with a
 recommended default for each so implementation can proceed without re-deriving context.
 
 ## 1. Purpose & scope
@@ -93,8 +94,7 @@ What it already gives you (verified against the local source):
 Gaps the app must fill (do not assume these exist):
 - **No text/UI toolkit.** You must render pixels yourself (PIL/cairo) and convert to a
   960x160 `uint16` BGR565 array, or draw straight into a numpy buffer.
-- **No encoder ring-LED control** is exposed (encoders are input-only here). If the design
-  needs ring feedback, add a small raw CC/sysex helper.
+- Encoders have no LEDs on Push 2, so no encoder LED control is needed.
 - **No sequencer clock/scheduler** and **no external MIDI device management** - it only
   touches the Push's own ports.
 - **Global handler registry.** `action_handler_registry` is a module-level
@@ -288,7 +288,7 @@ maturity, architecture, and timing tooling.
    design; the `EngineAdapter` boundary should be stable regardless.
 3. Is an external MIDI clock source required (follow mode), or internal-only?
 4. Persistence format (project/pattern bank) and where it lives.
-5. Whether encoder ring-LED feedback is required (needs a raw CC/sysex helper).
+5. Resolved: encoders have no LEDs on Push 2; no ring-LED feedback is required.
 6. RPi target model (Pi 4 vs 5) and whether Push + the 8 USB devices share a **powered**
    hub (enumeration/power reliability on the Pi is a real risk).
 

@@ -38,17 +38,21 @@ def make_conductor(state=None):
     return conductor, engine, transport, state, out
 
 
+def step0(state):
+    return state.devices[0].clips[0].steps[0]
+
+
 class TestConductorIntents(unittest.TestCase):
     def test_pad_toggle_through_queue(self):
         conductor, engine, _, state, _ = make_conductor()
-        state.tracks[0].steps[0].on = False
+        step0(state).on = False
         events = make_queue()
         events.put(PadPressed(0, 0, 100))
         conductor.drain(events)
-        self.assertTrue(state.tracks[0].steps[0].on)
+        self.assertTrue(step0(state).on)
         events.put(PadPressed(0, 0, 100))
         conductor.drain(events)
-        self.assertFalse(state.tracks[0].steps[0].on)
+        self.assertFalse(step0(state).on)
 
     def test_drain_reloads_engine_once(self):
         conductor, engine, _, state, _ = make_conductor()
@@ -56,23 +60,28 @@ class TestConductorIntents(unittest.TestCase):
         engine.load = lambda s: calls.append(s)
         events = make_queue()
         events.put(PadPressed(0, 0, 100))
-        events.put(PadPressed(1, 0, 100))
+        events.put(PadPressed(0, 1, 100))
         conductor.drain(events)
         self.assertEqual(len(calls), 1)
 
     def test_out_of_bounds_pad_ignored(self):
         conductor, _, _, state, _ = make_conductor()
-        before = state.tracks[0].steps[0].on
+        before = step0(state).on
         conductor.handle(PadPressed(99, 0, 100))
-        self.assertEqual(state.tracks[0].steps[0].on, before)
+        self.assertEqual(step0(state).on, before)
 
-    def test_session_mode_mutes_track(self):
+    def test_pad_on_device_without_clip_ignored(self):
+        conductor, _, _, state, _ = make_conductor()
+        conductor.handle(PadPressed(1, 0, 100))
+        self.assertIsNone(state.active_clip(state.devices[1]))
+
+    def test_session_mode_mutes_device(self):
         conductor, _, _, state, _ = make_conductor()
         events = make_queue()
         events.put(ButtonPressed("Session"))
         conductor.drain(events)
         conductor.handle(PadPressed(0, 3, 100))
-        self.assertTrue(state.tracks[0].muted)
+        self.assertTrue(state.devices[0].muted)
         self.assertEqual(conductor.pad_color_name(0, 0), "dim")
 
     def test_note_button_switches_mode_back(self):

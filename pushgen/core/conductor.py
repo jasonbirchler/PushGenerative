@@ -3,7 +3,8 @@
 Ties queued intents <-> state <-> engine, and drives diffed display refresh.
 It is the only component allowed to mutate state and call `push.*`; input
 callbacks and the engine only enqueue events. Never blocks on the scheduler:
-frames may be dropped, ticks may not.
+frames may be dropped, ticks may not. Pad intents are interpreted by the view
+registered for the current mode (pushgen.core.views).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from ..core.events import (
     StepAdvanced,
     drain_into,
 )
+from ..core.views import view_for
 from ..engine.adapter import EngineAdapter
 from ..transport import NullTransport
 from ..ui.modes import NOTE, SESSION, ModeManager
@@ -25,7 +27,6 @@ from ..ui.render import Renderer
 
 MUTED_COLOR = "dim"
 
-# Physical Push 2 button names (from the official Push 2 map).
 BUTTON_NOTE = "Note"
 BUTTON_SESSION = "Session"
 BUTTON_PLAY = "Play"
@@ -56,8 +57,6 @@ class Conductor:
         self._needs_reload = False
         self._last_pads = [[None] * GRID for _ in range(GRID)]
 
-    # -- queue / intents ----------------------------------------------------
-
     def drain(self, events) -> int:
         """Apply all queued intents on the owner thread, then rebuild once."""
         count = drain_into(events, self.handle)
@@ -70,7 +69,7 @@ class Conductor:
         if isinstance(event, PadPressed):
             self.on_pad(event.i, event.j, event.velocity)
         elif isinstance(event, PadReleased):
-            pass  # reserved: note preview / aftertouch gestures
+            pass
         elif isinstance(event, ButtonPressed):
             self.on_button(event.name)
         elif isinstance(event, EncoderRotated):
@@ -78,22 +77,14 @@ class Conductor:
         elif isinstance(event, StepAdvanced):
             self.set_playhead(event.step)
 
+    def mark_changed(self, reload_engine: bool = False) -> None:
+        self._needs_reload = self._needs_reload or reload_engine
+        self._dirty = True
+
     def on_pad(self, i: int, j: int, velocity: int) -> None:
         if not (0 <= i < GRID and 0 <= j < GRID):
             return
-        if i >= len(self.state.tracks):
-            return
-        track = self.state.tracks[i]
-
-        if self.modes.current == SESSION:
-            track.muted = not track.muted
-        elif j < len(track.steps):
-            track.steps[j].on = not track.steps[j].on
-        else:
-            return
-
-        self._needs_reload = True
-        self._dirty = True
+        view_for(self.modes.current).on_pad(self, i, j, velocity)
 
     def on_button(self, name: str) -> None:
         if name == BUTTON_NOTE:
@@ -124,17 +115,16 @@ class Conductor:
         self.playhead = step
         self._dirty = True
 
-    # -- rendering ----------------------------------------------------------
-
     def pad_color_name(self, i: int, j: int) -> str:
-        if i >= len(self.state.tracks):
+        device = self.state.device(i)
+        if device is None:
             return "black"
-        track = self.state.tracks[i]
-        if j >= len(track.steps) or not track.steps[j].on:
+        clip = self.state.active_clip(device)
+        if clip is None or j >= len(clip.steps) or not clip.steps[j].on:
             return "black"
-        if track.muted:
+        if device.muted:
             return MUTED_COLOR
-        return track.color
+        return device.color
 
     def colors(self):
         return [
