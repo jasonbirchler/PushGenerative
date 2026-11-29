@@ -162,6 +162,10 @@ Acceptance:
 - Measured CPU per frame recorded for the RPi budget (M14).
 
 ### M5 - Arp sequencer
+Status: implemented. `sequencers/arp.py` expands the selected notes across octaves,
+orders them by direction, snaps every emitted note to the project scale, and emits one
+lane on the device channel at the clip rate. Note View selects pads and edits direction,
+octaves, and rate; the display header shows arp params.
 Work: `sequencers/arp.py`. Direction (up, down, up/down), octave 1-4, rate
 (1/16..8). Pads select notes; root shows in track color, scale notes in white.
 
@@ -176,6 +180,9 @@ Acceptance: with a fixed seed, the register sequence is reproducible; "lock" (pr
 or 1) freezes the loop; every output note is in scale.
 
 ### M7 - Vector sequencer
+Status: implemented. `sequencers/vector.py` walks the 5x5 VictorVector grid on 16ths,
+moves by each cell's clock/move vectors, captures a fixed lane, and snaps output to the
+project scale. The 5x5 cells map to Push pads (col, row) 2..6.
 Work: `sequencers/vector.py`, port of VictorVector. Its 8x8 pad layout maps directly to the
 Push pads.
 
