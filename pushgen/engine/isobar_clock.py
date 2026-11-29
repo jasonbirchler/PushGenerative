@@ -25,7 +25,7 @@ class IsobarClock:
 
     @property
     def running(self) -> bool:
-        return bool(self.timeline.is_running)
+        return bool(self.timeline.running)
 
     def start(self) -> None:
         if not self.running:
