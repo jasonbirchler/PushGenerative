@@ -171,6 +171,19 @@ LSYSTEM_BASE_OCTAVE = 3
 LSYSTEM_MAX_SENTENCE_LENGTH = 300
 LSYSTEM_RANDOM_ANGLE_MAX = 90
 LSYSTEM_NOTE_SCALAR_RANGE = (0, 20)
+# Vector sequencer (M7). Port of VictorVector: a 5x5 cell grid sits at Push pads
+# (col, row) 2..6, matching the reference's 1-based grid offset of 3 on an 8x8 grid.
+# Playback advances one 16th per tick and is captured into a fixed-length lane.
+VECTOR_GRID = 5
+VECTOR_OFFSET = 2
+VECTOR_STEPS = 64
+VECTOR_NOTE_BASE = 36
+VECTOR_MAX_TIME = 16
+VECTOR_EVENTS = ("none", "reset", "random step")
+VECTOR_DEFAULT_RATE = "1/16"
+VECTOR_DEFAULT_SEED = 0
+VECTOR_RESET_X = 0
+VECTOR_RESET_Y = 0
 
 # Session launching. Quantize buttons are Push 2 button names (push2_python constants).
 QUANTIZE_BEATS = {

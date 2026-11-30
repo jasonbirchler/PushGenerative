@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..config import ARP_DEFAULT_NOTES, PAGE_SIZE
+from ..config import (
+    ARP_DEFAULT_NOTES,
+    PAGE_SIZE,
+)
 from ..core.parameters import params_for
 from ..sequencers.turing import turing_sequence
 
@@ -70,6 +73,7 @@ def _info_lines(state, clip, notes) -> tuple[str, ...]:
         detail += f" · {len(notes)} notes"
     lines.append(detail)
     return tuple(lines)
+
 
 def build_display_model(
     state,

@@ -1,7 +1,6 @@
 import random
 import unittest
 
-from pushgen.config import NUM_STEPS
 from pushgen.core.state import Clip, Device, ProjectState
 from pushgen.sequencers import SEQUENCERS, get_sequencer
 from pushgen.ui.display_model import build_display_model
@@ -11,12 +10,15 @@ class TestSequencerRegistry(unittest.TestCase):
     def test_all_prd_types_registered(self):
         self.assertEqual(set(SEQUENCERS), {"euclid", "arp", "turing", "vector", "lsystem"})
 
-    def test_stub_types_emit_nothing(self):
+    def test_sequencers_run_on_default_clip(self):
         state = ProjectState.default()
-        clip = Clip(col=0, row=0, sequencer="arp")
-        device = Device(name="d", color="red")
-        self.assertEqual(get_sequencer("arp").notes(clip, 0, device, state, random.Random(1)), [])
-        self.assertEqual(get_sequencer("arp").length(clip), NUM_STEPS)
+        for key in SEQUENCERS:
+            clip = Clip(col=0, row=0, sequencer=key)
+            device = Device(name="d", color="red")
+            rng = random.Random(1)
+            notes = get_sequencer(key).notes(clip, 0, device, state, rng)
+            self.assertIsInstance(notes, list)
+            self.assertGreaterEqual(get_sequencer(key).length(clip), 1)
 
 
 class TestDisplayModel(unittest.TestCase):
