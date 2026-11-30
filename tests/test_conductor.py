@@ -1,4 +1,6 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from pushgen.config import MAX_TEMPO
 from pushgen.core.conductor import Conductor
@@ -12,17 +14,21 @@ from pushgen.core.events import (
 from pushgen.core.state import Clip, ProjectState, default_euclid_params
 from pushgen.engine.simple_engine import SimpleEngine
 from pushgen.midi.output import DummyOutputDevice
-from pushgen.transport import NullTransport
+from pushgen.transport import NullTransport, PushTransport
 from pushgen.ui.render import Renderer
 
 
 class RecordingTransport(NullTransport):
     def __init__(self):
         self.pads = {}
+        self.buttons = {}
         self.frames = 0
 
     def set_pad_color(self, i, j, color):
         self.pads[(i, j)] = color
+
+    def set_button_color(self, name, color):
+        self.buttons[name] = color
 
     def display(self, frame):
         self.frames += 1
@@ -204,6 +210,41 @@ class TestGlobalControls(unittest.TestCase):
         conductor.drain(events)
         self.assertEqual(engine.launches, [(0, 0.0)])
 
+    def test_refresh_sets_documented_button_led_states(self):
+        conductor, _, transport, state, _ = make_conductor()
+        conductor.refresh()
+        self.assertEqual(transport.buttons["Play"], "light_gray")
+        self.assertEqual(transport.buttons["Stop"], "white")
+        self.assertEqual(transport.buttons["Lower Row 1"], state.devices[0].color)
+        self.assertEqual(transport.buttons["Lower Row 2"], "light_gray")
+        self.assertEqual(transport.buttons["Mute"], "light_gray")
+        self.assertEqual(transport.buttons["Record"], "light_gray")
+
+        conductor.handle(ButtonPressed("Session"))
+        conductor.refresh()
+        self.assertEqual(transport.buttons["Session"], "white")
+        self.assertEqual(transport.buttons["Note"], "light_gray")
+
+    def test_button_led_states_are_diffed_and_page_availability_updates(self):
+        conductor, _, transport, _, _ = make_conductor()
+        conductor.refresh()
+        first = dict(transport.buttons)
+        conductor.refresh()
+        self.assertEqual(transport.buttons, first)
+        conductor.modes.set("device")
+        conductor.mark_changed()
+        conductor.change_page(1)
+        conductor.refresh()
+        self.assertEqual(transport.buttons["Page Right"], "light_gray")
+        self.assertEqual(transport.buttons["Page Left"], "light_gray")
+
+    def test_quantize_selection_gets_active_led_color(self):
+        conductor, _, transport, _, _ = make_conductor()
+        conductor.handle(ButtonPressed("1/8"))
+        conductor.refresh()
+        self.assertEqual(transport.buttons["1/8"], "white")
+        self.assertEqual(transport.buttons["1/4"], "light_gray")
+
     def test_refresh_pushes_only_changed_pads(self):
         conductor, _, transport, _, _ = make_conductor()
         conductor.refresh()
@@ -228,6 +269,57 @@ class TestGlobalControls(unittest.TestCase):
         conductor.stop()
         self.assertFalse(engine._thread.is_alive())
         self.assertIn(("all_notes_off",), out.events)
+
+
+class TestPushTransportStartup(unittest.TestCase):
+    def test_configures_midi_output_before_initial_led_update(self):
+        calls = []
+
+        class Push2MIDIeviceNotFound(Exception):
+            pass
+
+        class FakePush:
+            buttons = SimpleNamespace(
+                set_button_color=lambda name, color: calls.append((name, color))
+            )
+
+            def configure_midi_out(self):
+                calls.append("midi-out-ready")
+
+        p2p = SimpleNamespace(
+            Push2=lambda **kwargs: FakePush(),
+            Push2MIDIeviceNotFound=Push2MIDIeviceNotFound,
+        )
+        with (
+            patch("pushgen.transport._import_push2", return_value=p2p),
+            patch.object(PushTransport, "_register"),
+        ):
+            transport = PushTransport()
+            transport.set_button_color("Note", "white")
+
+        self.assertEqual(calls, ["midi-out-ready", ("Note", "white")])
+
+    def test_missing_midi_output_does_not_abort_transport_startup(self):
+        class Push2MIDIeviceNotFound(Exception):
+            pass
+
+        class FakePush:
+            buttons = SimpleNamespace()
+
+            def configure_midi_out(self):
+                raise Push2MIDIeviceNotFound
+
+        p2p = SimpleNamespace(
+            Push2=lambda **kwargs: FakePush(),
+            Push2MIDIeviceNotFound=Push2MIDIeviceNotFound,
+        )
+        with (
+            patch("pushgen.transport._import_push2", return_value=p2p),
+            patch.object(PushTransport, "_register"),
+        ):
+            transport = PushTransport()
+
+        self.assertIsInstance(transport, PushTransport)
 
 
 if __name__ == "__main__":
