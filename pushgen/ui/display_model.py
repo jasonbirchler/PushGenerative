@@ -7,15 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..config import (
-    ARP_DEFAULT_DIRECTION,
-    ARP_DEFAULT_NOTES,
-    ARP_DEFAULT_OCTAVES,
-    ARP_DEFAULT_RATE,
-    ARP_DIRECTIONS,
-    ARP_OCTAVES,
-    RATE_DIVISIONS,
-)
+from ..config import RATE_DIVISIONS
 
 _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -47,41 +39,13 @@ class DisplayModel:
     accent: str = "white"
 
 
-def _rate_fill(rate: str) -> int:
-    index = list(RATE_DIVISIONS).index(rate) if rate in RATE_DIVISIONS else 0
-    return _fill(index + 1, len(RATE_DIVISIONS))
-
-
-def _arp_cells(clip) -> tuple[HeaderCell, ...]:
-    params = clip.params
-    direction = params.get("direction", ARP_DEFAULT_DIRECTION)
-    if direction not in ARP_DIRECTIONS:
-        direction = ARP_DEFAULT_DIRECTION
-    octaves = params.get("octaves", ARP_DEFAULT_OCTAVES)
-    rate = str(params.get("rate", ARP_DEFAULT_RATE))
-    notes = list(params.get("notes", ARP_DEFAULT_NOTES))
-    cells = [
-        HeaderCell("Dir", direction.title(), fill=_fill(ARP_DIRECTIONS.index(direction) + 1,
-                                                       len(ARP_DIRECTIONS))),
-        HeaderCell("Oct", str(octaves), fill=_fill(octaves, ARP_OCTAVES[-1])),
-        HeaderCell("Rate", rate, fill=_rate_fill(rate)),
-        HeaderCell("Swing", str(clip.swing), fill=_fill(clip.swing, 100)),
-        HeaderCell("Length", f"{clip.length_bars} bar", fill=_fill(clip.length_bars, 4)),
-        HeaderCell("Notes", str(len(notes)), fill=_fill(len(notes), 8)),
-        HeaderCell("Seq", clip.sequencer.title()),
-        HeaderCell("", ""),
-    ]
-    return tuple(cells[:8])
-
-
 def _header_cells(clip) -> tuple[HeaderCell, ...]:
     if clip is None:
         return tuple(HeaderCell("", "") for _ in range(8))
-    if clip.sequencer == "arp":
-        return _arp_cells(clip)
 
     params = clip.params
     rate = str(params.get("rate", ""))
+    rate_index = list(RATE_DIVISIONS).index(rate) if rate in RATE_DIVISIONS else 0
     notes = list(params.get("notes", ()))
     cells = [
         HeaderCell("Type", str(params.get("type", "")).title()),
@@ -89,7 +53,7 @@ def _header_cells(clip) -> tuple[HeaderCell, ...]:
                    fill=_fill(params.get("pulses", 0), 9)),
         HeaderCell("Steps", str(params.get("steps", "")),
                    fill=_fill(params.get("steps", 0), 16)),
-        HeaderCell("Rate", rate, fill=_rate_fill(rate)),
+        HeaderCell("Rate", rate, fill=_fill(rate_index + 1, len(RATE_DIVISIONS))),
         HeaderCell("Swing", str(clip.swing), fill=_fill(clip.swing, 100)),
         HeaderCell("Length", f"{clip.length_bars} bar", fill=_fill(clip.length_bars, 4)),
         HeaderCell("Notes", str(len(notes)), fill=_fill(len(notes), 8)),
@@ -124,12 +88,7 @@ def build_display_model(
 
     device = state.device(device_index)
     clip = state.active_clip(device) if device is not None else None
-    if clip is None:
-        notes = ()
-    elif clip.sequencer == "arp":
-        notes = tuple(int(n) for n in clip.params.get("notes", ARP_DEFAULT_NOTES))
-    else:
-        notes = tuple(int(n) for n in clip.params.get("notes", ()))
+    notes = tuple(int(n) for n in clip.params.get("notes", ())) if clip else ()
 
     footer = tuple(
         FooterCell(
