@@ -17,26 +17,42 @@ from .config import LOCAL_PUSH2_PATH, to_push_color
 log = logging.getLogger(__name__)
 
 
-class NullTransport:
-    """No hardware. Records nothing; safe for tests and dry-run."""
+class _Callbacks:
+    """Input callback registry shared by NullTransport and PushTransport.
 
-    def on_pad(self, cb: Callable) -> None: self._pad_cb = cb
-    def on_pad_released(self, cb: Callable) -> None: self._pad_released_cb = cb
-    def on_button(self, cb: Callable) -> None: self._btn_cb = cb
-    def on_button_released(self, cb: Callable) -> None: self._btn_released_cb = cb
-    def on_encoder(self, cb: Callable) -> None: self._enc_cb = cb
-
-    def set_pad_color(self, i: int, j: int, color: str) -> None: pass
-    def set_button_color(self, name: str, color: str) -> None: pass
-    def set_all_black(self) -> None: pass
-    def display(self, frame) -> None: pass
-    def close(self) -> None: pass
+    Callbacks are invoked on the transport's input thread, so they must only enqueue.
+    """
 
     _pad_cb: Callable | None = None
     _pad_released_cb: Callable | None = None
     _btn_cb: Callable | None = None
     _btn_released_cb: Callable | None = None
     _enc_cb: Callable | None = None
+
+    def on_pad(self, cb: Callable) -> None:
+        self._pad_cb = cb
+
+    def on_pad_released(self, cb: Callable) -> None:
+        self._pad_released_cb = cb
+
+    def on_button(self, cb: Callable) -> None:
+        self._btn_cb = cb
+
+    def on_button_released(self, cb: Callable) -> None:
+        self._btn_released_cb = cb
+
+    def on_encoder(self, cb: Callable) -> None:
+        self._enc_cb = cb
+
+
+class NullTransport(_Callbacks):
+    """No hardware. Records nothing; safe for tests and dry-run."""
+
+    def set_pad_color(self, i: int, j: int, color: str) -> None: pass
+    def set_button_color(self, name: str, color: str) -> None: pass
+    def set_all_black(self) -> None: pass
+    def display(self, frame) -> None: pass
+    def close(self) -> None: pass
 
 
 def _import_push2():
@@ -51,7 +67,7 @@ def _import_push2():
         return push2_python
 
 
-class PushTransport:
+class PushTransport(_Callbacks):
     def __init__(self, use_user_midi_port: bool = False, run_simulator: bool = False) -> None:
         push2_python = _import_push2()
         self._p2p = push2_python
@@ -64,11 +80,6 @@ class PushTransport:
             self.push.configure_midi_out()
         except push2_python.Push2MIDIeviceNotFound:
             log.debug("Push 2 MIDI output is unavailable during startup")
-        self._pad_cb: Callable | None = None
-        self._pad_released_cb: Callable | None = None
-        self._btn_cb: Callable | None = None
-        self._btn_released_cb: Callable | None = None
-        self._enc_cb: Callable | None = None
         self._register(push2_python)
 
     def _register(self, p2p) -> None:
@@ -97,12 +108,6 @@ class PushTransport:
             if self._enc_cb:
                 self._enc_cb(encoder_name, increment)
 
-    def on_pad(self, cb: Callable) -> None: self._pad_cb = cb
-    def on_pad_released(self, cb: Callable) -> None: self._pad_released_cb = cb
-    def on_button(self, cb: Callable) -> None: self._btn_cb = cb
-    def on_button_released(self, cb: Callable) -> None: self._btn_released_cb = cb
-    def on_encoder(self, cb: Callable) -> None: self._enc_cb = cb
-
     def set_pad_color(self, i: int, j: int, color: str) -> None:
         self.push.pads.set_pad_color((i, j), color=to_push_color(color))
 
@@ -122,3 +127,11 @@ class PushTransport:
             self.push.stop_active_sensing_thread()
         except Exception:
             pass
+        # Release the Push MIDI out handle too, so a restart in the same process can reopen it.
+        port = getattr(self.push, "midi_out_port", None)
+        if port is not None:
+            try:
+                port.close()
+            except Exception:
+                pass
+            self.push.midi_out_port = None

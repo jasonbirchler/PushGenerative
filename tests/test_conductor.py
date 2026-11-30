@@ -2,6 +2,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from fakes import RecordingEngine
+
 from pushgen.config import MAX_TEMPO
 from pushgen.core.conductor import Conductor
 from pushgen.core.events import (
@@ -12,7 +14,6 @@ from pushgen.core.events import (
     make_queue,
 )
 from pushgen.core.state import Clip, ProjectState, default_euclid_params
-from pushgen.engine.simple_engine import SimpleEngine
 from pushgen.midi.output import DummyOutputDevice
 from pushgen.transport import NullTransport, PushTransport
 from pushgen.ui.render import Renderer
@@ -32,15 +33,6 @@ class RecordingTransport(NullTransport):
 
     def display(self, frame):
         self.frames += 1
-
-
-class RecordingEngine(SimpleEngine):
-    def __init__(self, state, out):
-        super().__init__(state, out, seed=1)
-        self.launches = []
-
-    def apply_launch(self, index, quantize=0.0):
-        self.launches.append((index, quantize))
 
 
 def make_conductor(state=None):
@@ -257,7 +249,7 @@ class TestGlobalControls(unittest.TestCase):
         conductor, _, transport, _, _ = make_conductor()
         conductor.refresh()
         frames = transport.frames
-        conductor._dirty = True
+        conductor.mark_changed()
         pushed = conductor.refresh()
         self.assertFalse(pushed)
         self.assertEqual(transport.frames, frames)
@@ -267,7 +259,7 @@ class TestGlobalControls(unittest.TestCase):
         conductor, engine, _, _, out = make_conductor()
         engine.start()
         conductor.stop()
-        self.assertFalse(engine._thread.is_alive())
+        self.assertFalse(engine.is_running())
         self.assertIn(("all_notes_off",), out.events)
 
 

@@ -10,6 +10,8 @@
 import unittest
 from unittest import mock
 
+from fakes import RecordingEngine
+
 from pushgen.config import (
     DEVICE_COLORS,
     NUM_STEPS,
@@ -21,7 +23,6 @@ from pushgen.core.conductor import Conductor
 from pushgen.core.events import ButtonPressed, PadPressed
 from pushgen.core.state import Clip, ProjectState, default_euclid_params
 from pushgen.core.views.note import NoteView, pad_note
-from pushgen.engine.adapter import EngineAdapter
 from pushgen.engine.loop import active_loop_steps
 from pushgen.engine.simple_engine import SimpleEngine
 from pushgen.midi.output import DummyOutputDevice
@@ -29,32 +30,6 @@ from pushgen.transport import NullTransport
 from pushgen.ui import display_model as dm
 from pushgen.ui.modes import NOTE
 from pushgen.ui.render import Renderer
-
-
-class FakeEngine(EngineAdapter):
-    def __init__(self):
-        self.output = DummyOutputDevice()
-        self.launches = []
-        self.step = None
-        self.tempo = None
-
-    def start(self):
-        pass
-
-    def stop(self):
-        pass
-
-    def set_tempo(self, bpm):
-        self.tempo = bpm
-
-    def load(self, state):
-        pass
-
-    def apply_launch(self, index, quantize=0.0):
-        self.launches.append((index, quantize))
-
-    def current_step(self):
-        return self.step
 
 
 class RecordingPush(NullTransport):
@@ -70,7 +45,7 @@ class RecordingPush(NullTransport):
 
 def make_conductor(state=None, modes=None):
     state = state or ProjectState.default()
-    engine = FakeEngine()
+    engine = RecordingEngine()
     push = RecordingPush()
     conductor = Conductor(state, engine, Renderer(), push, modes=modes)
     return conductor, engine, push, state

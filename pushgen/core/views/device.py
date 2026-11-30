@@ -20,21 +20,28 @@ def _clamp(value: int, low: int, high: int) -> int:
 class DeviceView(View):
     name = "device"
 
-    def on_encoder(self, conductor, name: str, delta: int) -> None:
+    def on_encoder(self, conductor, name: str, delta: int) -> bool:
         device = conductor.cursor_device_obj()
         if device is None:
-            return
+            return False
         if name == TRACK_ENCODERS[0]:
-            device.channel = _clamp(device.channel + delta, MIN_CHANNEL, MAX_CHANNEL)
-            conductor.mark_device(conductor.cursor_device)
-            return
+            channel = _clamp(device.channel + delta, MIN_CHANNEL, MAX_CHANNEL)
+            if channel == device.channel:
+                return False  # clamped at a bound: no relaunch
+            device.channel = channel
+            conductor.mark_device(conductor.cursor_device, pads=False)
+            return True
         if name == TRACK_ENCODERS[1]:
             index = (
                 DEVICE_COLORS.index(device.color) if device.color in DEVICE_COLORS else 0
             )
-            device.color = DEVICE_COLORS[(index + delta) % len(DEVICE_COLORS)]
-            conductor.mark_changed()
-            return
+            color = DEVICE_COLORS[(index + delta) % len(DEVICE_COLORS)]
+            if color == device.color:
+                return False
+            device.color = color
+            conductor.mark_changed(buttons=True)
+            return True
+        return False
 
     def header_cells(self, conductor) -> tuple[HeaderCell, ...]:
         device = conductor.cursor_device_obj()

@@ -1,5 +1,13 @@
-import time
+"""Isobar engine behaviour.
+
+Most assertions drive the clock deterministically with clock.tick(); the real background
+thread is exercised only in lifecycle tests, and those wait for an observable event with
+a bounded timeout instead of sleeping for a fixed time.
+"""
+
 import unittest
+
+from fakes import tick_to, wait_until
 
 from pushgen.core.state import ProjectState
 from pushgen.midi.output import DummyOutputDevice
@@ -13,45 +21,45 @@ except Exception:
 
 
 @unittest.skipUnless(HAVE_ISOBAR, "isobar not installed")
-class TestIsobarEngine(unittest.TestCase):
+class TestIsobarLifecycle(unittest.TestCase):
+    """Real-thread smoke tests: bounded waits on observable events, no fixed sleeps."""
+
     def test_plays_and_rebuilds_while_running(self):
         state = ProjectState.default()
         out = DummyOutputDevice()
         engine = IsobarEngine(state, out)
         engine.load(state)
         engine.start()
-        time.sleep(0.3)
-        engine.load(state)
-        time.sleep(0.3)
-        engine.stop()
-        self.assertTrue(any(e[0] == "note_on" for e in out.events))
+        try:
+            self.assertTrue(wait_until(lambda: any(e[0] == "note_on" for e in out.events)))
+            engine.load(state)  # rebuild while running must not stop playback
+            self.assertTrue(engine.is_running())
+        finally:
+            engine.stop()
         self.assertIn(("all_notes_off",), out.events)
 
+    def test_current_step_advances_while_running(self):
+        state = ProjectState.default()
+        engine = IsobarEngine(state, DummyOutputDevice())
+        engine.load(state)
+        engine.start()
+        try:
+            self.assertTrue(wait_until(lambda: (engine.current_step() or 0) > 0))
+        finally:
+            engine.stop()
+
+
+@unittest.skipUnless(HAVE_ISOBAR, "isobar not installed")
+class TestIsobarEngineDeterministic(unittest.TestCase):
     def test_muted_device_is_skipped(self):
         state = ProjectState.default()
         state.devices[0].muted = True
         out = DummyOutputDevice()
         engine = IsobarEngine(state, out)
         engine.load(state)
-        engine.start()
-        time.sleep(0.3)
-        engine.stop()
+        tick_to(engine, 8.0)
         self.assertFalse(any(e[0] == "note_on" for e in out.events))
 
-    def test_current_step_while_running(self):
-        state = ProjectState.default()
-        engine = IsobarEngine(state, DummyOutputDevice())
-        engine.load(state)
-        engine.start()
-        time.sleep(0.2)
-        step = engine.current_step()
-        engine.stop()
-        self.assertIsNotNone(step)
-        self.assertGreaterEqual(step, 0)
-
-
-@unittest.skipUnless(HAVE_ISOBAR, "isobar not installed")
-class TestIsobarLaneSync(unittest.TestCase):
     def test_default_lead_is_one_named_track(self):
         state = ProjectState.default()
         engine = IsobarEngine(state, DummyOutputDevice())

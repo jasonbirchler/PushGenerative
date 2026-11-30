@@ -17,8 +17,8 @@ class ClipView(View):
     def __init__(self) -> None:
         self._editor = NoteView()
 
-    def on_encoder(self, conductor, name: str, delta: int) -> None:
-        self._editor.on_encoder(conductor, name, delta)
+    def on_encoder(self, conductor, name: str, delta: int) -> bool:
+        return self._editor.on_encoder(conductor, name, delta)
 
     def title(self, conductor) -> str:
         return "Clip"

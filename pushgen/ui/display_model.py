@@ -119,15 +119,12 @@ def build_display_model(
         cells = tuple(header)[:PAGE_SIZE]
         cells = cells + tuple(HeaderCell("", "") for _ in range(PAGE_SIZE - len(cells)))
 
-    footer = tuple(
-        FooterCell(
-            name=d.name,
-            color=d.color,
-            active=state.active_clip(d) is not None,
-            level=90 if state.active_clip(d) is not None else 0,
-        )
-        for d in state.devices
-    )
+    footer = []
+    for d in state.devices:
+        playing = state.active_clip(d) is not None
+        footer.append(FooterCell(name=d.name, color=d.color, active=playing,
+                                 level=90 if playing else 0))
+    footer = tuple(footer)
     return DisplayModel(
         title=title or view_name.capitalize(),
         info_lines=info_lines if info_lines is not None else _info_lines(state, clip, notes),

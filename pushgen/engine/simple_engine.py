@@ -1,9 +1,9 @@
-"""Dependency-free fallback engine: a tiny deterministic scheduler thread.
+"""Deprecated comparison engine; scheduled for removal after M14 passes (M15).
 
-Used by default for tests and dry-run, and as the fallback if isobar is not
-installed. Emits notes from each device's active clip via the sequencer registry.
-The scheduler thread never touches state or the UI: it emits MIDI to the output
-device and posts StepAdvanced events to the shared queue.
+The production engine is IsobarEngine. This lightweight thread exists only to compare
+sequencer output during the hardware-acceptance window; it is not the default, does not
+implement quantized clip launches, and must not receive new features. The scheduler thread
+only emits MIDI and enqueues StepAdvanced events; it never mutates state or calls the UI.
 """
 
 from __future__ import annotations
@@ -64,6 +64,9 @@ class SimpleEngine(EngineAdapter):
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=1.0)
+
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
 
     def _step_seconds(self) -> float:
         steps_per_beat = 4

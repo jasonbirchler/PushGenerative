@@ -67,6 +67,8 @@ DISPLAY_GRID = (38, 38, 38)
 
 # Header value boxes shown per page (M10 paging)
 PAGE_SIZE = 8
+# Clip swing range (percent), edited by the dedicated Swing encoder
+MAX_SWING = 100
 
 # Sequencer areas (PRD-derived values only; lanes add their own blocks)
 EUCLID_PULSES = tuple(range(1, 10))

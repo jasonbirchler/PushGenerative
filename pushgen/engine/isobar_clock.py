@@ -15,6 +15,9 @@ from ..config import DEFAULT_VELOCITY, STEP_BEATS
 class IsobarClock:
     def __init__(self, tempo: float, output) -> None:
         self.timeline = iso.Timeline(tempo, output_device=output)
+        # Tracked here rather than read from the library: its run-state attribute
+        # name differs between isobar builds (see tests/test_isobar_api.py).
+        self._running = False
 
     def tick(self) -> None:
         self.timeline.tick()
@@ -25,15 +28,17 @@ class IsobarClock:
 
     @property
     def running(self) -> bool:
-        return bool(self.timeline.running)
+        return self._running
 
     def start(self) -> None:
-        if not self.running:
+        if not self._running:
             self.timeline.start()
+            self._running = True
 
     def stop(self) -> None:
-        if self.running:
+        if self._running:
             self.timeline.stop()
+            self._running = False
 
     def set_tempo(self, bpm: float) -> None:
         self.timeline.set_tempo(bpm)

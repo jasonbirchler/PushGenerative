@@ -32,9 +32,19 @@ class EngineAdapter:
     def load(self, state) -> None:
         raise NotImplementedError
 
-    def apply_launch(self, index: int, quantize: float = 0.0) -> None:
+    def apply_launch(self, index: int, quantize: float = 0.0, restart: bool = False) -> None:
+        """Bring device ``index`` in line with the state.
+
+        ``restart=True`` is an explicit launch request: every lane of the device is
+        re-scheduled on the boundary, even if unchanged (a pending launch is re-quantized
+        this way). ``restart=False`` is a state sync: only changed lanes are relaunched.
+        """
         return None
 
     def current_step(self) -> int | None:
         """Best-effort playhead read for the owner thread; None if unknown."""
         return None
+
+    def is_running(self) -> bool:
+        """Whether the clock is running (drives the Play/Stop button LEDs)."""
+        return False

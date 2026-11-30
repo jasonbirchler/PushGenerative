@@ -15,21 +15,24 @@ from .base import View
 class AddDeviceView(View):
     name = "add_device"
 
-    def on_encoder(self, conductor, name: str, delta: int) -> None:
+    def on_encoder(self, conductor, name: str, delta: int) -> bool:
         if name == TRACK_ENCODERS[0]:
             options = conductor.add_device_options()
             if not options:
-                return
-            conductor.add_device_cursor = (
-                conductor.add_device_cursor + delta
-            ) % len(options)
+                return False
+            cursor = (conductor.add_device_cursor + delta) % len(options)
+            if cursor == conductor.add_device_cursor:
+                return False
+            conductor.add_device_cursor = cursor
         elif name == TRACK_ENCODERS[1]:
-            conductor.add_device_color_index = (
-                conductor.add_device_color_index + delta
-            ) % len(DEVICE_COLORS)
+            color = (conductor.add_device_color_index + delta) % len(DEVICE_COLORS)
+            if color == conductor.add_device_color_index:
+                return False
+            conductor.add_device_color_index = color
         else:
-            return
+            return False
         conductor.mark_changed()
+        return True
 
     def pad_color(self, conductor, i: int, j: int) -> str:
         return "black"

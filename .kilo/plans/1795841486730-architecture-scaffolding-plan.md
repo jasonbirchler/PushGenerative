@@ -1,5 +1,12 @@
 # Plan: Architecture & Initial Scaffolding — `pushgen` (Generative MIDI Sequencer on Push 2)
 
+> **Historical/completed plan.** This records the initial scaffold only and is not current
+> implementation guidance. Current scope, decisions and milestones are in
+> `architecture.md` and `1795909473723-pushgen-feature-plan.md`. In particular, ignore this
+> document's old “feature set TBD,” “uncommitted main,” broadcast-routing, and SimpleEngine
+> fallback statements; M0–M10 and per-device routing are implemented, isobar is production,
+> and D12/M15 schedules SimpleEngine removal after M14 passes.
+
 ## Goal
 
 A runnable, cross-platform (macOS dev / Linux-RPi deploy) single-process Python app skeleton:

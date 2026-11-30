@@ -11,9 +11,11 @@ project scale.
 from __future__ import annotations
 
 import random
+from functools import lru_cache
 
 from ..config import (
     RATE_DIVISIONS,
+    SCALES,
     TURING_DEFAULT_LENGTH,
     TURING_DEFAULT_OCTAVES,
     TURING_DEFAULT_PROBABILITY,
@@ -50,22 +52,42 @@ def turing_sequence(params, project, steps: int | None = None) -> list[int]:
     """Deterministic register output for `steps` (one register width by default)."""
     length = register_length(params)
     steps = length if steps is None else steps
-    rng = random.Random(int(params.get("seed", TURING_DEFAULT_SEED)))
-    register = [rng.randint(0, 1) for _ in range(length)]
-    flip_chance = probability(params) / 100.0
-    span = _octaves(params) * 12
+    return list(_sequence(
+        length,
+        steps,
+        probability(params),
+        _octaves(params),
+        int(params.get("seed", TURING_DEFAULT_SEED)),
+        project.root % 12,
+        project.scale,
+        tuple(SCALES[project.scale]),
+    ))
+
+
+@lru_cache(maxsize=512)
+def _sequence(length: int, steps: int, pct: int, octaves: int, seed: int,
+              root: int, scale_name: str, scale_intervals: tuple[int, ...]) -> tuple[int, ...]:
+    """Pure function of its inputs, so the result is memoized.
+
+    The register is one integer, MSB = oldest bit. Each step emits the register value,
+    then shifts left (dropping the outgoing MSB) and injects the outgoing bit inverted
+    with probability ``pct``. One ``random()`` draw per step keeps seeded output stable.
+    """
+    rng = random.Random(seed)
+    value = 0
+    for _ in range(length):
+        value = (value << 1) | rng.randint(0, 1)
+    flip_chance = pct / 100.0
+    span = octaves * 12
     max_value = (1 << length) - 1
     notes: list[int] = []
     for _ in range(steps):
-        value = 0
-        for bit in register:
-            value = (value << 1) | bit
         raw = TURING_NOTE_BASE + round(span * value / max_value)
-        notes.append(_clamp(snap_to_scale(raw, project.root, project.scale), 0, 127))
-        outgoing = register.pop(0)
+        notes.append(_clamp(snap_to_scale(raw, root, scale_name), 0, 127))
+        outgoing = (value >> (length - 1)) & 1
         injected = outgoing ^ (1 if rng.random() < flip_chance else 0)
-        register.append(injected)
-    return notes
+        value = ((value << 1) & max_value) | injected
+    return tuple(notes)
 
 
 class TuringSequencer(Sequencer):
@@ -77,7 +99,16 @@ class TuringSequencer(Sequencer):
 
     def lanes(self, clip, device, project) -> list[Lane]:
         length = self.length(clip)
-        notes = turing_sequence(clip.params, project, steps=length)
+        notes = _sequence(
+            length,
+            length,
+            probability(clip.params),
+            _octaves(clip.params),
+            int(clip.params.get("seed", TURING_DEFAULT_SEED)),
+            project.root % 12,
+            project.scale,
+            tuple(SCALES[project.scale]),
+        )
         division = RATE_DIVISIONS.get(
             clip.params.get("rate", TURING_DEFAULT_RATE), RATE_DIVISIONS["1/16"]
         )

@@ -1,22 +1,25 @@
 """Entry point: wire transport + output + engine + UI and run.
 
 Usage:
-  python -m pushgen.app --dry-run            # no hardware, ~1s, prints events
-  python -m pushgen.app --simulator          # macOS dev, browser mirror
-  python -m pushgen.app                       # real Push 2 + 8 USB devices
-  python -m pushgen.app --engine isobar       # use the isobar engine
+  python -m pushgen.app --dry-run             # no hardware, ~1s, prints events
+  python -m pushgen.app --simulator           # macOS dev, browser mirror
+  python -m pushgen.app                        # real Push 2 + 8 USB devices (isobar)
+  python -m pushgen.app --profile-json m14.json  # collect owner-loop/MIDI metrics
   python -m pushgen.app --list-devices
 
 All state mutations, Push calls and display pushes happen on this main
 (owner) thread. Transport callbacks and the engine thread only enqueue intent
-events; see pushgen.core.events.
+ events; see pushgen.core.events.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import statistics
 import time
+from contextlib import ExitStack
 
 from .config import DEVICE_COUNT, DISPLAY_FPS, HOTPLUG_INTERVAL_SECONDS
 from .core.conductor import Conductor
@@ -38,6 +41,133 @@ def build_engine(name: str, state, output, events):
     return SimpleEngine(state, output, events=events)
 
 
+def _percentiles(samples_ms: list[float]) -> dict:
+    if not samples_ms:
+        return {"n": 0}
+    ordered = sorted(samples_ms)
+
+    def pick(q: float) -> float:
+        return ordered[min(len(ordered) - 1, int(q * len(ordered)))]
+
+    return {
+        "n": len(ordered),
+        "mean": round(statistics.fmean(ordered), 4),
+        "p50": round(pick(0.50), 4),
+        "p95": round(pick(0.95), 4),
+        "p99": round(pick(0.99), 4),
+        "max": round(ordered[-1], 4),
+    }
+
+
+def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) -> dict | None:
+    """Owner-thread loop; optional buffered diagnostics are written only after exit."""
+    frame_dt = 1.0 / DISPLAY_FPS
+    started = time.monotonic()
+    last_hotplug = started
+    next_frame = started
+    samples = {
+        "tick_lateness_ms": [],
+        "drain_ms": [],
+        "refresh_ms": [],
+        "render_ms": [],
+        "display_push_ms": [],
+    } if profile else None
+    totals = {"ticks": 0, "missed_ticks": 0, "events": 0, "frames_pushed": 0,
+              "pad_led_writes": 0, "button_led_writes": 0}
+    frames_dropped = conductor.frames_dropped
+    transport = conductor.transport
+    renderer = conductor.renderer
+
+    # Wrap only in profile mode; normal engine/UI paths pay no instrumentation cost.
+    originals = None
+    if profile:
+        originals = (
+            renderer.render,
+            transport.display,
+            transport.set_pad_color,
+            transport.set_button_color,
+        )
+        render, display, set_pad, set_button = originals
+
+        def timed_render(model):
+            t0 = time.perf_counter()
+            try:
+                return render(model)
+            finally:
+                samples["render_ms"].append((time.perf_counter() - t0) * 1000.0)
+
+        def timed_display(frame):
+            t0 = time.perf_counter()
+            try:
+                display(frame)
+            finally:
+                samples["display_push_ms"].append((time.perf_counter() - t0) * 1000.0)
+                totals["frames_pushed"] += 1
+
+        def counted_pad(*args, **kwargs):
+            totals["pad_led_writes"] += 1
+            return set_pad(*args, **kwargs)
+
+        def counted_button(*args, **kwargs):
+            totals["button_led_writes"] += 1
+            return set_button(*args, **kwargs)
+
+        renderer.render = timed_render
+        transport.display = timed_display
+        transport.set_pad_color = counted_pad
+        transport.set_button_color = counted_button
+
+    try:
+        while True:
+            now = time.monotonic()
+            if samples is not None:
+                samples["tick_lateness_ms"].append(max(0.0, (now - next_frame) * 1000.0))
+            t0 = time.perf_counter()
+            count = conductor.drain(events)
+            if samples is not None:
+                samples["drain_ms"].append((time.perf_counter() - t0) * 1000.0)
+                totals["events"] += count
+            t0 = time.perf_counter()
+            conductor.refresh()
+            if samples is not None:
+                samples["refresh_ms"].append((time.perf_counter() - t0) * 1000.0)
+            totals["ticks"] += 1
+
+            if manager is not None and now - last_hotplug >= HOTPLUG_INTERVAL_SECONDS:
+                manager.refresh()
+                last_hotplug = now
+
+            if dry_run and now - started > 1.2:
+                break
+            next_frame += frame_dt
+            remaining = next_frame - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            else:
+                totals["missed_ticks"] += max(1, int((-remaining) // frame_dt) + 1)
+                next_frame = time.monotonic()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if originals is not None:
+            renderer.render, transport.display, transport.set_pad_color, \
+                transport.set_button_color = originals
+
+    if samples is None:
+        return None
+    duration = time.monotonic() - started
+    report = {
+        "duration_s": round(duration, 3),
+        "frames_per_second": round(totals["frames_pushed"] / duration, 2) if duration else 0.0,
+        **totals,
+        "frames_dropped": conductor.frames_dropped - frames_dropped,
+        **{name: _percentiles(values) for name, values in samples.items()},
+    }
+    if manager is not None:
+        report["midi_ports_at_stop"] = manager.metrics()
+    return report
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pushgen")
     ap.add_argument("--dry-run", action="store_true")
@@ -46,6 +176,8 @@ def main(argv=None) -> int:
     ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("--use-user-port", action="store_true")
     ap.add_argument("--devices", nargs="*", default=None)
+    ap.add_argument("--profile-json", metavar="PATH",
+                    help="write buffered owner-loop and MIDI metrics on exit (M14)")
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -57,74 +189,72 @@ def main(argv=None) -> int:
             print(f"{i:2d}  {name}")
         return 0
 
+    if args.engine == "simple":
+        log.warning("--engine simple is deprecated; it will be removed after M14 passes (M15)")
+
     state = ProjectState.default()
-    renderer = Renderer()
     events = make_queue()
+    profile_report = None
     manager = None
 
-    if args.dry_run:
-        output = DummyOutputDevice()
-        transport = NullTransport()
-    else:
-        manager = MidiOutputManager(device_names=args.devices, count=DEVICE_COUNT)
-        available = manager.refresh()
-        log.info(
-            "MIDI outputs available: %d (matched %d)",
-            len(available),
-            sum(s.present for s in manager.slots),
-        )
-        output = manager.as_output_device()
-        transport = PushTransport(
-            use_user_midi_port=args.use_user_port, run_simulator=args.simulator
-        )
+    # Each resource registers cleanup the moment it exists. ExitStack unwinds transport,
+    # then MIDI manager; conductor.stop runs first in the inner finally block.
+    with ExitStack() as stack:
+        if args.dry_run:
+            output = DummyOutputDevice()
+            transport = NullTransport()
+        else:
+            manager = MidiOutputManager(device_names=args.devices, count=DEVICE_COUNT)
+            stack.callback(manager.close)
+            available = manager.refresh()
+            log.info(
+                "MIDI outputs available: %d (matched %d)",
+                len(available),
+                sum(s.present for s in manager.slots),
+            )
+            output = manager.as_output_device()
+            transport = PushTransport(
+                use_user_midi_port=args.use_user_port, run_simulator=args.simulator
+            )
+        stack.callback(transport.close)
 
-    engine = build_engine(args.engine, state, output, events)
-    conductor = Conductor(state, engine, renderer, transport, midi_manager=manager)
+        engine = build_engine(args.engine, state, output, events)
+        conductor = Conductor(state, engine, Renderer(), transport, midi_manager=manager)
+        router = InputRouter(events)
+        transport.on_pad(router.pad_pressed)
+        transport.on_pad_released(router.pad_released)
+        transport.on_button(router.button_pressed)
+        transport.on_button_released(router.button_released)
+        transport.on_encoder(router.encoder_rotated)
 
-    router = InputRouter(events)
-    transport.on_pad(router.pad_pressed)
-    transport.on_pad_released(router.pad_released)
-    transport.on_button(router.button_pressed)
-    transport.on_button_released(router.button_released)
-    transport.on_encoder(router.encoder_rotated)
-
-    engine.load(state)
-    engine.start()
-    conductor.refresh()
-
-    frame_dt = 1.0 / DISPLAY_FPS
-    last_hotplug = time.monotonic()
-    started = last_hotplug
-    next_frame = started
-    try:
-        while True:
-            now = time.monotonic()
-            conductor.drain(events)
+        try:
+            engine.load(state)
+            engine.start()
             conductor.refresh()
-
-            if manager is not None and now - last_hotplug >= HOTPLUG_INTERVAL_SECONDS:
-                manager.refresh()
-                last_hotplug = now
-
-            if args.dry_run and now - started > 1.2:
-                break
-            next_frame += frame_dt
-            remaining = next_frame - time.monotonic()
-            if remaining > 0:
-                time.sleep(remaining)
-            else:
-                next_frame = time.monotonic()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        conductor.stop()
-        transport.close()
-        if manager is not None:
-            manager.close()
+            profile_report = _run_loop(
+                conductor, events, manager, args.dry_run, profile=bool(args.profile_json)
+            )
+        except KeyboardInterrupt:
+            pass
+        finally:
+            conductor.stop()
 
     if args.dry_run and isinstance(output, DummyOutputDevice):
-        ons = sum(1 for e in output.events if e[0] == "note_on")
+        ons = sum(1 for event in output.events if event[0] == "note_on")
         print(f"dry-run: {len(output.events)} events, {ons} note_on")
+
+    if args.profile_json:
+        profile_report = profile_report or {}
+        profile_report["engine"] = args.engine
+        if manager is not None:
+            profile_report["midi_ports_after_shutdown"] = manager.metrics()
+        if isinstance(output, DummyOutputDevice):
+            profile_report["output_events"] = len(output.events)
+            profile_report["note_on"] = sum(event[0] == "note_on" for event in output.events)
+        with open(args.profile_json, "w", encoding="utf-8") as handle:
+            json.dump(profile_report, handle, indent=2)
+            handle.write("\n")
+        print(f"profile: wrote {args.profile_json}")
     return 0
 
 
