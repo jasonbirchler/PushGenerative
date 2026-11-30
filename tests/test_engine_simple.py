@@ -1,5 +1,6 @@
-import time
 import unittest
+
+from fakes import wait_until
 
 from pushgen.config import NUM_STEPS
 from pushgen.core.events import StepAdvanced, make_queue
@@ -32,23 +33,24 @@ class TestDummyOutput(unittest.TestCase):
 
 
 class TestSimpleEngine(unittest.TestCase):
+    """Lifecycle tests wait for observable events; silence/mute checks are deterministic."""
+
     def test_emits(self):
-        state = ProjectState.default()
         out = DummyOutputDevice()
-        engine = SimpleEngine(state, out, seed=1)
+        engine = SimpleEngine(ProjectState.default(), out, seed=1)
         engine.start()
-        time.sleep(0.35)
-        engine.stop()
-        self.assertTrue(any(e[0] == "note_on" for e in out.events))
+        try:
+            self.assertTrue(wait_until(lambda: any(e[0] == "note_on" for e in out.events)))
+        finally:
+            engine.stop()
 
     def test_zero_pulses_is_silent(self):
         state = ProjectState.default()
         silence(state)
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
-        engine.start()
-        time.sleep(0.35)
-        engine.stop()
+        for step in range(NUM_STEPS):
+            engine._emit(step, step * 0.1)
         self.assertFalse(any(e[0] == "note_on" for e in out.events))
 
     def test_muted_device_is_silent(self):
@@ -56,9 +58,8 @@ class TestSimpleEngine(unittest.TestCase):
         state.devices[0].muted = True
         out = DummyOutputDevice()
         engine = SimpleEngine(state, out, seed=1)
-        engine.start()
-        time.sleep(0.35)
-        engine.stop()
+        for step in range(NUM_STEPS):
+            engine._emit(step, step * 0.1)
         self.assertFalse(any(e[0] == "note_on" for e in out.events))
 
     def test_deterministic_output(self):
@@ -76,25 +77,31 @@ class TestSimpleEngine(unittest.TestCase):
         events = make_queue()
         engine = SimpleEngine(ProjectState.default(), DummyOutputDevice(),
                               seed=1, events=events)
-        engine.start()
-        time.sleep(0.35)
-        engine.stop()
         seen = []
-        while not events.empty():
-            ev = events.get_nowait()
-            if isinstance(ev, StepAdvanced):
-                seen.append(ev.step)
-        self.assertTrue(seen)
+
+        def drain_steps():
+            while not events.empty():
+                event = events.get_nowait()
+                if isinstance(event, StepAdvanced):
+                    seen.append(event.step)
+            return bool(seen)
+
+        engine.start()
+        try:
+            self.assertTrue(wait_until(drain_steps))
+        finally:
+            engine.stop()
+        drain_steps()
         self.assertEqual(engine.current_step(), seen[-1])
 
     def test_gate_release(self):
-        state = ProjectState.default()
         out = DummyOutputDevice()
-        engine = SimpleEngine(state, out, seed=1)
+        engine = SimpleEngine(ProjectState.default(), out, seed=1)
         engine.start()
-        time.sleep(0.5)
-        engine.stop()
-        self.assertTrue(any(e[0] == "note_off" for e in out.events))
+        try:
+            self.assertTrue(wait_until(lambda: any(e[0] == "note_off" for e in out.events)))
+        finally:
+            engine.stop()
 
 
 class TestProjectState(unittest.TestCase):

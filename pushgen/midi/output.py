@@ -14,26 +14,27 @@ aggregate still broadcast (legacy tools/tests) and ``all_notes_off`` clears ever
 from __future__ import annotations
 
 import logging
+import threading
 
 import mido
+from isobar.io.output import OutputDevice as _IsoOutputDevice
 
 from ..config import DEVICE_COUNT
-
-try:
-    from isobar.io.output import OutputDevice as _IsoOutputDevice
-except Exception:  # isobar optional for the fallback engine / tests
-    class _IsoOutputDevice:  # minimal stand-in
-        def __init__(self) -> None:
-            self.added_latency_seconds = 0.0
-
 
 log = logging.getLogger(__name__)
 
 _VIRTUAL_PREFIX = "PushGen"
+# Push 2's own MIDI interfaces (Live and User ports on macOS, ALSA/WinMM names elsewhere).
+# Auto-assignment never picks them: the transport owns those ports.
+_PUSH_PORT_MARKER = "Ableton Push"
 
 
 def virtual_port_name(slot_index: int) -> str:
     return f"{_VIRTUAL_PREFIX} {slot_index + 1}"
+
+
+def is_push_port(name: str) -> bool:
+    return _PUSH_PORT_MARKER in name
 
 
 class DeviceSlot:
@@ -48,10 +49,17 @@ class DeviceSlot:
         self.channel = index % 16
         self.port = None  # mido output port when open
         self.error: str | None = None
+        # Guards the port handle: the owner thread opens/closes while the engine thread sends.
+        self._lock = threading.RLock()
+        self._send_failing = False
+        self._metrics = {"opens": 0, "closes": 0, "open_errors": 0,
+                         "send_errors": 0, "messages": 0, "note_on": 0,
+                         "note_off": 0, "control_change": 0}
 
     @property
     def present(self) -> bool:
-        return self.port is not None
+        with self._lock:
+            return self.port is not None
 
     @property
     def assigned(self) -> bool:
@@ -70,44 +78,85 @@ class DeviceSlot:
             return False
         if virtual is None:
             virtual = self.virtual
-        self.close()
+        # Open outside the send lock: backend enumeration/open can be slow. Swap the handle
+        # under the lock so an in-flight send completes before the old handle is retired.
         try:
-            if virtual:
-                self.port = mido.open_output(name, virtual=True)
-            else:
-                self.port = mido.open_output(name)
+            new_port = mido.open_output(name, virtual=True) if virtual else mido.open_output(name)
         except Exception as exc:  # virtual ports are not supported by every backend
-            self.port = None
-            self.error = str(exc)
-            log.warning("could not open MIDI output %r (virtual=%s): %s", name, virtual, exc)
+            message = str(exc)
+            self._metrics["open_errors"] += 1
+            if message != self.error:
+                log.warning("could not open MIDI output %r (virtual=%s): %s", name, virtual, exc)
+            self.error = message
             return False
-        self.name = name
-        self.virtual = virtual
-        self.error = None
+        with self._lock:
+            old_port = self.port
+            self.port = new_port
+            self.name = name
+            self.virtual = virtual
+            self.error = None
+            self._send_failing = False
+            self._metrics["opens"] += 1
+            if old_port is not None:
+                self._metrics["closes"] += 1
+        if old_port is not None:
+            try:
+                old_port.close()
+            except Exception:
+                pass
         return True
 
     def close(self) -> None:
-        if self.port is not None:
+        # Detach atomically; closing the backend handle itself must not hold the send lock.
+        with self._lock:
+            old_port = self.port
+            self.port = None
+            if old_port is not None:
+                self._metrics["closes"] += 1
+        if old_port is not None:
             try:
-                self.port.close()
+                old_port.close()
             except Exception:
                 pass
-            self.port = None
 
     def send(self, msg: mido.Message) -> None:
-        if self.port is not None and self.enabled:
+        # Hold the lock only while reading the handle and sending; close() waits for an
+        # in-flight send, but a slow open/close operation never holds this lock.
+        failure = None
+        warn = False
+        with self._lock:
+            port = self.port
+            if port is None or not self.enabled:
+                return
             try:
-                self.port.send(msg)
+                port.send(msg)
             except Exception as exc:  # keep the fan-out alive on a single bad port
-                log.warning("MIDI send failed on slot %d: %s", self.index, exc)
+                self._metrics["send_errors"] += 1
+                if not self._send_failing:
+                    warn = True
+                self._send_failing = True
+                failure = exc
+            else:
+                self._metrics["messages"] += 1
+                message_type = getattr(msg, "type", None)
+                if message_type in ("note_on", "note_off", "control_change"):
+                    self._metrics[message_type] += 1
+                self._send_failing = False
+        # Logging can block on disk/stdout; never do it while holding the send lock.
+        if warn:
+            log.warning("MIDI send failed on slot %d: %s", self.index, failure)
+
+    def metrics(self) -> dict[str, int]:
+        with self._lock:
+            return dict(self._metrics)
 
 
 class MidiOutputManager:
     """Owns up to DEVICE_COUNT slots and (re)enumerates host ports.
 
-    Auto-bound slots are re-opened on every refresh (hot-plug). Slots explicitly
-    assigned through the Add Device view (``explicit``) keep their name across refresh
-    and are re-opened only when their port returns.
+    Auto-bound slots retain their name and open handle while the port remains available.
+    Explicit slots retain their assignment across refreshes and open only when the named
+    port returns. Unchanged slots are never closed/reopened on a periodic scan.
     """
 
     def __init__(
@@ -124,41 +173,54 @@ class MidiOutputManager:
         return any(p.lower() in name.lower() for p in self.preferred)
 
     def refresh(self) -> list[str]:
-        """Re-enumerate ports. Returns available names."""
+        """Re-enumerate ports. Returns available names.
+
+        Hot-plug is incremental: a bound auto slot keeps its port (and its open handle)
+        for as long as that name is enumerated, so unchanged ports are never closed or
+        reopened. Only vanished ports are released, and free slots are filled from the
+        ports that are not yet bound.
+        """
         available = list(mido.get_output_names())
         self.available = available
-        # Explicit assignments survive; re-open when their port reappears.
+        present = set(available)
+
         for slot in self.slots:
             if not slot.explicit:
-                slot.close()
-                slot.name = None
-                slot.virtual = False
                 continue
+            # Explicit assignments survive; re-open when their port reappears.
             if slot.virtual:
                 if not slot.present:
                     slot.open(virtual=True)
-            elif slot.name in available:
+            elif slot.name in present:
                 if not slot.present:
                     slot.open()
             elif slot.present:
                 slot.close()
 
-        taken = {slot.name for slot in self.slots if slot.explicit and slot.name}
+        for slot in self.slots:
+            if slot.explicit or slot.name is None:
+                continue
+            if slot.name not in present:
+                slot.close()
+                slot.name = None
+                slot.virtual = False
+            elif not slot.present:
+                # Retain the name if reopen fails; do not remap this project slot to another
+                # device or try the same port again as a fresh auto-assignment this scan.
+                slot.open(slot.name)
+
+        bound = {slot.name for slot in self.slots if slot.name is not None}
         candidates = [
             name for name in available
-            if name not in taken and self._matches_preferred(name)
+            if name not in bound and not is_push_port(name) and self._matches_preferred(name)
         ]
-        opened = sum(1 for slot in self.slots if slot.explicit and slot.present)
         for slot in self.slots:
-            if slot.explicit:
+            if slot.explicit or slot.name is not None:
                 continue
-            while candidates and opened < self.count:
+            while candidates:
                 name = candidates.pop(0)
-                if any(s.present and s.name == name for s in self.slots):
-                    continue
                 slot.name = name
                 if slot.open(name):
-                    opened += 1
                     break
                 slot.name = None
         return available
@@ -193,6 +255,19 @@ class MidiOutputManager:
     def close(self) -> None:
         for slot in self.slots:
             slot.close()
+
+    def metrics(self) -> dict[str, int]:
+        """Snapshot port lifecycle and send counters for M14 profiling."""
+        metrics = {"opens": 0, "closes": 0, "open_errors": 0,
+                   "send_errors": 0, "messages": 0, "note_on": 0,
+                   "note_off": 0, "control_change": 0}
+        for slot in self.slots:
+            for key, value in slot.metrics().items():
+                metrics[key] += value
+        metrics["open_slots"] = sum(slot.present for slot in self.slots)
+        metrics["assigned_slots"] = sum(slot.assigned for slot in self.slots)
+        metrics["available_ports"] = len(self.available)
+        return metrics
 
     def as_output_device(self) -> FanoutOutputDevice:
         return FanoutOutputDevice(self)

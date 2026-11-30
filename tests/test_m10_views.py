@@ -3,6 +3,8 @@
 import unittest
 from unittest import mock
 
+from fakes import RecordingEngine
+
 from pushgen.config import DEFAULT_LAUNCH_QUANTIZE_BEATS, HOLD_SECONDS
 from pushgen.core.conductor import Conductor
 from pushgen.core.events import ButtonPressed, ButtonReleased, EncoderRotated
@@ -14,15 +16,6 @@ from pushgen.transport import NullTransport
 from pushgen.ui.display_model import HeaderCell
 from pushgen.ui.modes import CLIP, DEVICE, MIXER, NOTE, SCALE, SESSION, SETUP
 from pushgen.ui.render import Renderer
-
-
-class RecordingEngine(SimpleEngine):
-    def __init__(self, state, out):
-        super().__init__(state, out, seed=1)
-        self.launches = []
-
-    def apply_launch(self, index, quantize=0.0):
-        self.launches.append((index, quantize))
 
 
 def make_conductor(state=None):

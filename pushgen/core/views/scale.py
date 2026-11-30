@@ -18,14 +18,23 @@ _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 class ScaleView(View):
     name = "scale"
 
-    def on_encoder(self, conductor, name: str, delta: int) -> None:
+    def on_encoder(self, conductor, name: str, delta: int) -> bool:
         state = conductor.state
         if name == TRACK_ENCODERS[0]:
-            conductor.set_scale((state.root + delta) % 12, state.scale)
-        elif name == TRACK_ENCODERS[1]:
+            root = (state.root + delta) % 12
+            if root == state.root:
+                return False
+            conductor.set_scale(root, state.scale)
+            return True
+        if name == TRACK_ENCODERS[1]:
             keys = list(SCALES)
             index = keys.index(state.scale) if state.scale in SCALES else 0
-            conductor.set_scale(state.root, keys[(index + delta) % len(keys)])
+            scale_name = keys[(index + delta) % len(keys)]
+            if scale_name == state.scale:
+                return False
+            conductor.set_scale(state.root, scale_name)
+            return True
+        return False
 
     def header_cells(self, conductor) -> tuple[HeaderCell, ...]:
         state = conductor.state

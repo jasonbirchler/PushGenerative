@@ -61,13 +61,16 @@ class Device:
         return None
 
     def next_free_row(self) -> int | None:
+        """First free row below the lowest-indexed gap after the last used row, else wrap."""
         used = {clip.row for clip in self.clips}
-        free = [row for row in range(GRID) if row not in used]
-        if not free:
-            return None
         last = max(used) if used else -1
-        after = [row for row in free if row > last]
-        return after[0] if after else free[0]
+        for row in range(last + 1, GRID):
+            if row not in used:
+                return row
+        for row in range(GRID):
+            if row not in used:
+                return row
+        return None
 
 
 @dataclass

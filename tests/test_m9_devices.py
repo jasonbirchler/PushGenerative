@@ -3,6 +3,8 @@
 import unittest
 from unittest import mock
 
+from fakes import RecordingEngine
+
 from pushgen.config import DEVICE_COLORS
 from pushgen.core.conductor import Conductor
 from pushgen.core.events import ButtonPressed, EncoderRotated
@@ -71,7 +73,7 @@ class FakeManager:
 
 
 def make_conductor(state, manager):
-    engine = SimpleEngine(state, None, seed=1)
+    engine = RecordingEngine(state, None)
     conductor = Conductor(
         state, engine, Renderer(), NullTransport(), midi_manager=manager
     )

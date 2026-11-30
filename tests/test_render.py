@@ -1,6 +1,14 @@
+import base64
 import hashlib
 import unittest
+import zlib
+from pathlib import Path
+from unittest import mock
 
+import numpy as np
+import PIL
+
+from pushgen.ui import render
 from pushgen.ui.display_model import DisplayModel, FooterCell, HeaderCell
 from pushgen.ui.render import Renderer, bgr565
 
@@ -108,12 +116,49 @@ class TestBgr565(unittest.TestCase):
 
 
 class TestGoldenFrame(unittest.TestCase):
-    def test_sample_model_checksum(self):
-        frame = Renderer().render(sample_model())
-        digest = hashlib.sha256(frame.tobytes()).hexdigest()
+    """Exact structural golden plus a tolerant text-pixel golden.
+
+    Geometry/fills are compared byte-for-byte with text suppressed. Glyph rasterisation is
+    compared through a compressed text mask with a 0.1% full-frame pixel tolerance, avoiding
+    false failures from small FreeType/OS rasteriser differences.
+    """
+
+    PINNED_PILLOW = "13.0.0"
+    STRUCTURE_DIGEST = "f56cd616a901399e87297a3a3b3d58f10ecd33db29f54bf8e4a4687fc29622ce"
+    TEXT_MASK_PATH = Path(__file__).with_name("sample_frame_text_mask_pillow13.b64")
+    TEXT_PIXEL_TOLERANCE = 0.001
+
+    @staticmethod
+    def _digest(frame) -> str:
+        return hashlib.sha256(frame.tobytes()).hexdigest()
+
+    def _structural_frame(self):
+        with mock.patch.object(render, "draw_text", lambda *a, **k: None), \
+                mock.patch.object(render, "draw_text_centered", lambda *a, **k: None):
+            return Renderer().render(sample_model())
+
+    def test_structure_digest_without_text(self):
+        self.assertEqual(self._digest(self._structural_frame()), self.STRUCTURE_DIGEST)
+
+    def test_text_mask_within_pinned_font_tolerance(self):
         self.assertEqual(
-            digest,
-            "ebc79d82fa6393eaa70dc12ec957bba1394d5622e7087468a3e3366677bec235",
+            PIL.__version__, self.PINNED_PILLOW,
+            "Pillow is pinned in uv.lock. Run `uv sync --locked`.",
+        )
+        frame = Renderer().render(sample_model())
+        structure = self._structural_frame()
+        actual_mask = (frame != structure).astype(np.uint8).reshape(-1)
+        expected_mask = np.frombuffer(
+            zlib.decompress(base64.b64decode(self.TEXT_MASK_PATH.read_text().strip())),
+            dtype=np.uint8,
+        )
+        self.assertEqual(actual_mask.size, expected_mask.size)
+        differing_pixels = int(np.count_nonzero(actual_mask != expected_mask))
+        tolerance = int(actual_mask.size * self.TEXT_PIXEL_TOLERANCE)
+        self.assertLessEqual(
+            differing_pixels,
+            tolerance,
+            f"text mask differs by {differing_pixels} pixels; tolerance is {tolerance}",
         )
 
 

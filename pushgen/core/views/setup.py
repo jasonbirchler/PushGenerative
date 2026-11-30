@@ -15,11 +15,15 @@ from .base import View
 class SetupView(View):
     name = "setup"
 
-    def on_encoder(self, conductor, name: str, delta: int) -> None:
+    def on_encoder(self, conductor, name: str, delta: int) -> bool:
         if name != TRACK_ENCODERS[0] or delta == 0:
-            return
-        conductor.state.open_last_project = delta > 0
+            return False
+        opens_last = delta > 0
+        if opens_last == conductor.state.open_last_project:
+            return False
+        conductor.state.open_last_project = opens_last
         conductor.mark_changed()
+        return True
 
     def header_cells(self, conductor) -> tuple[HeaderCell, ...]:
         state = conductor.state

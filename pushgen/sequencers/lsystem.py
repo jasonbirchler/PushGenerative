@@ -84,11 +84,29 @@ def expand_sentence(
     rule_map = dict(rules)
     sentence = axiom
     for _ in range(max(0, int(generations))):
-        sentence = "".join(rule_map.get(char, char) for char in sentence)
+        sentence = _rewrite_capped(sentence, rule_map, max_length)
         if len(sentence) >= max_length:
-            sentence = sentence[:max_length]
             break
     return sentence
+
+
+def _rewrite_capped(sentence: str, rule_map: dict, limit: int) -> str:
+    """One rewrite pass that stops building at ``limit`` characters.
+
+    Equal to ``rewrite(sentence)[:limit]`` because rewriting is per-character, but the
+    full (possibly much longer) string is never constructed.
+    """
+    parts: list[str] = []
+    total = 0
+    for char in sentence:
+        piece = rule_map.get(char, char)
+        room = limit - total
+        if len(piece) >= room:
+            parts.append(piece[:room])
+            break
+        parts.append(piece)
+        total += len(piece)
+    return "".join(parts)
 
 
 def scale_notes(project, length: int = LSYSTEM_SCALE_LENGTH) -> tuple[int, ...]:
@@ -120,12 +138,11 @@ def _angle(params, preset_obj: LSystemPreset) -> float:
         return math.radians(preset_obj.angle)
 
 
-def _random_angle_deltas(sentence: str, seed: int) -> list[float]:
+def _random_angles(seed: int):
+    """Random turn angles, drawn on demand in the order '!' symbols consume them."""
     rng = random.Random(seed)
-    return [
-        math.radians(rng.uniform(0, LSYSTEM_RANDOM_ANGLE_MAX) * rng.choice((-1, 1)))
-        for _ in range(sentence.count("!"))
-    ]
+    while True:
+        yield math.radians(rng.uniform(0, LSYSTEM_RANDOM_ANGLE_MAX) * rng.choice((-1, 1)))
 
 
 def sentence_notes(
@@ -147,8 +164,7 @@ def sentence_notes(
     theta = math.radians(preset_obj.angle) if angle is None else float(angle)
     if seed is None:
         seed = LSYSTEM_DEFAULT_SEED
-    random_deltas = _random_angle_deltas(sentence, int(seed))
-    random_index = 0
+    random_angles = _random_angles(int(seed))
     out: list[int | None] = []
     for char in sentence:
         if char == "F":
@@ -165,8 +181,7 @@ def sentence_notes(
         elif char == "-":
             cursor = (cursor - math.ceil(scalar * theta)) % size
         elif char == "!":
-            cursor = (cursor + math.ceil(scalar * random_deltas[random_index])) % size
-            random_index += 1
+            cursor = (cursor + math.ceil(scalar * next(random_angles))) % size
     return out
 
 

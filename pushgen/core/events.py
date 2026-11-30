@@ -51,11 +51,12 @@ class StepAdvanced(Event):
     step: int
 
 
-def make_queue() -> queue.Queue[Event]:
-    return queue.Queue()
+def make_queue() -> queue.SimpleQueue[Event]:
+    """Unbounded, C-backed queue: producers only put(), the owner thread only drains."""
+    return queue.SimpleQueue()
 
 
-def drain_into(q: queue.Queue[Event], handler) -> int:
+def drain_into(q: queue.SimpleQueue[Event], handler) -> int:
     """Pop everything currently queued, calling ``handler`` for each event."""
     count = 0
     while True:

@@ -120,21 +120,26 @@ Responsibilities:
 
 ## 5. Layer 3 - Generative engine + clock
 
-- **Pattern/parameter model** (feature set TBD): steps with gate/velocity/probability/pitch/
-  offset/accent; per-track division/length/scale; morph/blend between two patterns.
-- **Algorithms**: Euclidean, polyrhythm, probability/stochastic, Markov/L-system, scale
-  quantization (isobar set; add Perlin/cellular automata only if using Subsequence). Keep
-  deterministic **seeds** for reproducible performances.
-- **Clock/transport**: a monotonic scheduler that emits events at step boundaries. Support
-  **internal lead** and **external follow** (MIDI clock in). This is the timing-critical
-  part - see §7 for jitter guidance.
+- **Pattern/parameter model**: the current PRD and in-memory model define `ProjectState` →
+  `Device` → `Clip`; each device plays one active clip, and each clip delegates its lanes
+  to a registered sequencer. Euclid, Arp, Turing, and L-System are implemented; Vector is
+  still a stub.
+- **Algorithms**: keep deterministic **seeds** for reproducible performances. Sequencers
+  produce engine-agnostic `Lane`s; engines schedule lanes and do not generate patterns.
+- **Clock/transport**: isobar is the production engine and owns the internal clock. External
+  MIDI-clock follow is out of scope for v1. This is the timing-critical part - see §7 and
+  §12 for jitter guidance.
+- **Legacy engine**: `SimpleEngine` remains only through M14 for comparison/tests; it is not
+  the default or a PRD-compliant fallback. D12 schedules its removal after M14 acceptance.
 - **Output contract**: the engine emits timestamped MIDI events to the output manager; it
   never talks to hardware directly.
 
 ## 6. Layer 4 - MIDI output manager (up to 8 devices)
 
 - Open **8 mido/rtmidi output ports** (one per USB device), each with a channel map.
-- **Hot-plug**: re-enumerate ports on change; degrade gracefully if a device is missing.
+- **Hot-plug**: re-enumerate ports on change; preserve unchanged slot/name bindings and
+  open handles. Auto-assignment excludes the Push 2's own Live/User MIDI ports. Close only
+  removed ports and fill only empty slots.
 - Per-device routing, mute/solo, and a merge/through path if the host MIDI keyboard is used.
 - This is **separate** from `push2-python`; both use rtmidi but on different ports - no
   conflict, but exactly one component should own the **clock** (recommend the engine).
@@ -146,10 +151,11 @@ the sequencer scheduler. Recommended model:
 - **One owner thread for Push state / UI mutations** (serialize all `push.*` calls and scene
   edits). The rtmidi callback should only enqueue events (thread-safe queue), not mutate UI.
 - **One real-time-ish scheduler thread** for step timing. Python is not hard-real-time;
-  mitigate jitter by (a) scheduling against a monotonic clock, (b) keeping the scheduler
-  loop tiny and lock-free w.r.t. UI, (c) precomputing the next event, (d) never doing display
-  or USB work on the scheduler thread. State clearly that sample-accurate output is **not**
-  guaranteed; target low-jitter (~1 ms) USB MIDI.
+  mitigate jitter by (a) scheduling against a monotonic clock, (b) avoiding shared mutable UI
+  state, (c) keeping any per-slot MIDI handle lock limited to one `send`/handle swap (never
+  hold a manager-wide lock), (d) precomputing the next event, and (e) never doing display or
+  USB enumeration/open work on the scheduler thread. State clearly that sample-accurate output
+  is **not** guaranteed; target low-jitter (~1 ms) USB MIDI.
 - **Display work never blocks the scheduler.** If frame push contends, drop frames, not ticks.
 - **RPi is the slow target.** A Raspberry Pi (especially Pi 4/5) has far less CPU headroom
   than the macOS dev host: the numpy BGR565 prep, 8-port MIDI fan-out, and the engine all
@@ -261,9 +267,9 @@ maturity, architecture, and timing tooling.
   most explicit timing/latency tooling.
 - **Choose Subsequence only if** the product needs its higher-level stateful composition
   (motifs/sections/form/harmony) *and* AGPL (or a commercial license) is acceptable.
-- **Fallback:** a small custom engine borrowing algorithm concepts (Euclidean, Markov,
-  L-system, seeded determinism) behind the same `EngineAdapter`, so the UI stays
-  engine-agnostic. Keep the adapter boundary stable regardless of engine choice.
+- **No v1 runtime fallback:** if isobar fails an acceptance gate, record a new architecture
+  decision before choosing a replacement. `SimpleEngine` is a deprecated legacy scheduler,
+  not a PRD-compliant fallback; D12 removes it after M14 passes.
 
 ## 10. Key decisions (recommended default in **bold**)
 
@@ -275,22 +281,25 @@ maturity, architecture, and timing tooling.
 | D4 | Display rate | **Capped ~30 fps, diff redraw** / per-frame | **Capped + diff** |
 | D5 | Frame format | **BGR565** / RGB | **BGR565 only** |
 | D6 | Concurrency | **Single UI-owner thread + queue** / shared state | **Owner thread + queue** |
-| D7 | MIDI output | **8 mido ports, hot-plug** / fewer | **8 ports + re-enumerate** |
+| D7 | MIDI output | **8 mido ports, diffed hot-plug** / fewer | **8 ports; stable slot bindings; Push ports excluded from auto-assignment** |
 | D8 | Process model | **Single in-process app** / PTA-style modules | **Single process** |
 | D9 | Timing guarantee | **Low-jitter ~1 ms** / sample-accurate | **Low-jitter, not sample-accurate** |
 | D10 | Platform target | **macOS dev + Linux/RPi deploy** / macOS only | **Both; RPi sets the perf budget** |
 | D11 | Clip launch/stop (M1 gate, PASS) | **Named isobar track + `schedule(name=, replace=True, quantize=N)`; stop = quantized update to a rest pattern** / stop-clear-restart / own scheduler | **Named quantized updates** (`pushgen/engine/isobar_clock.py`, `tests/test_isobar_clock_spike.py`) |
-## 11. Open questions (resolve during planning)
+| D12 | Legacy `SimpleEngine` lifecycle | **Retain, deprecated, through M14; remove after a passing hardware/RPi acceptance run** / keep indefinitely / remove before M14 | **M15 removes engine and CLI option after the M14 gate. It is not used as the production engine or benchmark baseline; keep `EngineAdapter` as the seam.** |
+| D13 | Dependency source of truth | **`pyproject.toml` + `uv.lock`** / hand-maintained `requirements.txt` / unconstrained installs | **Pin PyPI `isobar==0.2.1` and Pillow 13.0.0; lock with uv; export `requirements.txt`; CI uses `uv sync --locked`; guard isobar's source/API.** |
+## 11. Settled scope and remaining hardware choice
 
-1. Confirm D1/D2: default engine is **isobar (MIT)**. Revisit only if higher-level
-   composition (motifs/sections/form/harmony) is required and AGPL is acceptable.
-2. Exact sequencer feature set (patterns, morph, per-track params, scale/quantize) - TBD by
-   design; the `EngineAdapter` boundary should be stable regardless.
-3. Is an external MIDI clock source required (follow mode), or internal-only?
-4. Persistence format (project/pattern bank) and where it lives.
-5. Resolved: encoders have no LEDs on Push 2; no ring-LED feedback is required.
-6. RPi target model (Pi 4 vs 5) and whether Push + the 8 USB devices share a **powered**
-   hub (enumeration/power reliability on the Pi is a real risk).
+- D1/D2 are settled: isobar (MIT) is the production engine; reconsider only if higher-level
+  composition is added and AGPL is acceptable.
+- Sequencer scope and current behavior are defined by `product_requirements.md` and the
+  feature plan; Vector remains the only sequencer stub.
+- External MIDI clock follow is out of scope for v1; the app uses its internal isobar clock.
+- Persistence is deferred; if resumed later, it is the M13 product milestone. Until then,
+  the app starts from the in-memory default project. Persistence is not a prerequisite for M14.
+- Resolved: encoders have no LEDs on Push 2; no ring-LED feedback is required.
+- Still open: RPi target model (Pi 4 vs 5) and whether Push + the 8 USB devices share a
+  **powered** hub (enumeration/power reliability on the Pi is a real risk).
 
 ## 12. Validation approach
 
@@ -300,7 +309,12 @@ maturity, architecture, and timing tooling.
   isobar's `DummyOutputDevice` to assert scheduled events without hardware.
 - **Output**: loop 8 mido outputs back into a MIDI monitor / virtual ports; assert routing,
   channel maps, and hot-plug recovery.
-- **Timing**: log scheduler jitter (target ~1 ms); assert display stalls never drop ticks.
+- **Timing**: `pushgen.bench` records owner-loop tick lateness, missed ticks, refresh/render/
+  display dispatch, LED and MIDI counts, and port churn on a synthetic 8-device project.
+  `pushgen --profile-json PATH` buffers the same owner-loop timings and live MIDI counters for
+  hardware runs. An external MIDI loopback/monitor is still required to measure scheduled
+  event timing; app tick lateness is not a MIDI-clock trace. Target low jitter (~1 ms); display
+  stalls must never drop engine ticks.
 - **On hardware (macOS)**: confirm pad/button/encoder events, BGR565 frame rate, and
   8-device output on the real Push 2.
 - **On target (RPi)**: repeat the hardware checks on the Raspberry Pi; measure frame rate,

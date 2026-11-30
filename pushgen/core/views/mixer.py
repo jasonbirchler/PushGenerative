@@ -20,23 +20,28 @@ def _clamp(value: int, low: int, high: int) -> int:
 class MixerView(View):
     name = "mixer"
 
-    def on_encoder(self, conductor, name: str, delta: int) -> None:
+    def on_encoder(self, conductor, name: str, delta: int) -> bool:
         state = conductor.state
         if name in TRACK_ENCODERS:
             index = TRACK_ENCODERS.index(name)
             device = state.device(index)
             if device is None:
-                return
-            device.volume = _clamp(device.volume + delta, MIN_VOLUME, MAX_VOLUME)
-            conductor.send_cc7(index, device.volume)
+                return False
+            volume = _clamp(device.volume + delta, MIN_VOLUME, MAX_VOLUME)
+            if volume == device.volume:
+                return False  # clamped: no CC7 on the wire
+            device.volume = volume
+            conductor.send_cc7(index, volume)
         elif name == MASTER_ENCODER:
-            state.master_volume = _clamp(
-                state.master_volume + delta, MIN_VOLUME, MAX_VOLUME
-            )
-            conductor.send_master_cc7(state.master_volume)
+            master = _clamp(state.master_volume + delta, MIN_VOLUME, MAX_VOLUME)
+            if master == state.master_volume:
+                return False
+            state.master_volume = master
+            conductor.send_master_cc7(master)
         else:
-            return
+            return False
         conductor.mark_changed()
+        return True
 
     def header_cells(self, conductor) -> tuple[HeaderCell, ...]:
         cells = []

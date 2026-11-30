@@ -6,21 +6,37 @@ build-backend = "setuptools.build_meta"
 name = "pushgen"
 version = "0.1.0"
 description = "Generative MIDI sequencer driven by an Ableton Push 2"
-requires-python = ">=3.10"
-dependencies = ["numpy", "pillow", "mido", "python-rtmidi", "isobar"]
+requires-python = ">=3.11"
+# Exact pins where the code or the golden frame depend on a specific build:
+# - isobar: the PyPI release. Upstream master/GitHub installs renamed Timeline.running
+#   to is_running; tests/test_isobar_api.py fails fast on any other install.
+# - pillow: the golden frame digest in tests/test_render.py was generated with 13.0.0.
+# push2-python is not on PyPI and is installed separately (see README).
+dependencies = [
+    "numpy",
+    "pillow==13.0.0",
+    "mido",
+    "python-rtmidi",
+    # push2-python is loaded from a source path, so its imports bypass package dependency
+    # resolution. Its __init__ imports the simulator stack unconditionally.
+    "pyusb",
+    "flask",
+    "flask-socketio",
+    "eventlet",
+    "isobar==0.2.1",
+]
 
 [project.scripts]
 pushgen = "pushgen.app:main"
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest>=7", "ruff>=0.4"]
 
 [tool.setuptools.packages.find]
 include = ["pushgen*"]
-
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]

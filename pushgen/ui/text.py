@@ -15,11 +15,11 @@ Color = tuple[int, int, int]
 
 
 @lru_cache(maxsize=64)
-def font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:  # Pillow < 10.1 has no size argument
-        return ImageFont.load_default()
+def font(size: int) -> ImageFont.FreeTypeFont:
+    # Pillow 13 bundles its Aileron Regular fallback. Pillow is pinned and the tests keep
+    # geometry exact while allowing a tiny glyph-mask tolerance across FreeType builds.
+    # No pre-10.1 fallback: it silently switched to a different, fixed-size bitmap font.
+    return ImageFont.load_default(size=size)
 
 
 @lru_cache(maxsize=512)

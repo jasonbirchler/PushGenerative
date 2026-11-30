@@ -2,14 +2,16 @@
 
 import unittest
 
+from fakes import RecordingEngine
+
 from pushgen.config import (
     NUM_STEPS,
     TURING_DEFAULT_LENGTH,
+    TURING_DEFAULT_OCTAVES,
     TURING_DEFAULT_PROBABILITY,
     TURING_DEFAULT_RATE,
     TURING_MAX_LENGTH,
     TURING_MIN_LENGTH,
-    TURING_OCTAVES,
 )
 from pushgen.core.conductor import Conductor
 from pushgen.core.events import EncoderRotated, PadPressed
@@ -123,7 +125,7 @@ class TestNoteView(unittest.TestCase):
         clip = turing_clip(params)
         state.devices[0].clips = [clip]
         state.devices[0].active_row = 0
-        conductor = Conductor(state, SimpleEngine(state), Renderer())
+        conductor = Conductor(state, RecordingEngine(state), Renderer())
         conductor.modes.set(NOTE)
         return conductor, clip
 
@@ -136,7 +138,8 @@ class TestNoteView(unittest.TestCase):
         self.assertEqual(clip.params["probability"], TURING_DEFAULT_PROBABILITY + 5)
         self.assertEqual(clip.params["length"], TURING_DEFAULT_LENGTH + 2)
         self.assertEqual(clip.params["rate"], "1/8")
-        self.assertEqual(clip.params["octaves"], TURING_OCTAVES[0] + 1)
+        # Edits start from the same default the header displays (TURING_DEFAULT_OCTAVES).
+        self.assertEqual(clip.params["octaves"], TURING_DEFAULT_OCTAVES + 1)
 
     def test_encoders_clamp_at_ends(self):
         conductor, clip = self.make_conductor(

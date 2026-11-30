@@ -70,15 +70,152 @@ class TestManager(unittest.TestCase):
             mgr.refresh()
         self.assertEqual(sorted(opened), ["Synth 1", "Synth 2"])
 
-    def test_refresh_reenumerates_and_closes(self):
+    def test_unchanged_ports_are_not_reopened_on_refresh(self):
         patch, opened = fake_mido(["A", "B"])
         with patch:
             mgr = MidiOutputManager(count=8)
             mgr.refresh()
-            first = list(opened.values())
+            first = dict(opened)
             mgr.refresh()
-        self.assertTrue(all(p.closed for p in first))
+            mgr.refresh()
+        self.assertEqual(opened, first)  # no new handles were opened
+        self.assertFalse(any(p.closed for p in first.values()))
         self.assertEqual(sum(s.present for s in mgr.slots), 2)
+        metrics = mgr.metrics()
+        self.assertEqual(metrics["opens"], 2)
+        self.assertEqual(metrics["closes"], 0)
+        self.assertEqual(metrics["open_slots"], 2)
+
+    def test_reordered_enumeration_keeps_existing_bindings(self):
+        names = ["A", "B"]
+        patch, opened = fake_mido(names)
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+            bound = {slot.index: slot.name for slot in mgr.slots if slot.present}
+            names[:] = ["C", "B", "A"]
+            mgr.refresh()
+        self.assertEqual({slot.index: slot.name for slot in mgr.slots if slot.present},
+                         {**bound, 2: "C"})
+
+    def test_vanished_port_is_released_and_its_slot_refills(self):
+        names = ["A", "B"]
+        patch, opened = fake_mido(names)
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+            names[:] = ["B", "C"]
+            mgr.refresh()
+        self.assertTrue(opened["A"].closed)
+        self.assertFalse(opened["B"].closed)
+        self.assertEqual(sorted(s.name for s in mgr.slots if s.present), ["B", "C"])
+
+    def test_failed_reopen_keeps_slot_name_and_retries_next_scan(self):
+        patch, opened = fake_mido(["A"])
+        with patch:
+            mgr = MidiOutputManager(count=1)
+            mgr.refresh()
+            slot = mgr.slots[0]
+            slot.close()  # simulate an unavailable handle while the enumerated name remains
+            calls = []
+
+            def broken(name):
+                calls.append(name)
+                raise OSError("busy")
+
+            with mock.patch("pushgen.midi.output.mido.open_output", side_effect=broken):
+                mgr.refresh()
+                self.assertEqual(slot.name, "A")
+                self.assertEqual(calls, ["A"])  # no duplicate open in the same scan
+
+    def test_push_ports_are_never_auto_assigned(self):
+        patch, opened = fake_mido(["Ableton Push 2 Live Port", "Ableton Push 2 User Port", "Synth"])
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+        self.assertEqual(sorted(opened), ["Synth"])
+
+    def test_explicit_push_assignment_is_still_honoured(self):
+        patch, opened = fake_mido(["Ableton Push 2 Live Port", "Synth"])
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.assign(0, "Ableton Push 2 Live Port")
+            mgr.refresh()
+        self.assertIn("Ableton Push 2 Live Port", opened)
+
+
+class TestSlotConcurrency(unittest.TestCase):
+    def test_send_after_close_is_a_no_op(self):
+        patch, opened = fake_mido(["A"])
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+            slot = next(s for s in mgr.slots if s.present)
+            slot.close()
+            slot.send(fake_message("note_on", note=60))  # must not raise or reach the port
+        self.assertEqual(opened["A"].sent, [])
+
+    def test_send_failure_warns_once_per_failure_run(self):
+        patch, opened = fake_mido(["A"])
+        with patch, self.assertLogs("pushgen.midi.output", level="WARNING") as logs:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+            slot = next(s for s in mgr.slots if s.present)
+            opened["A"].fail = True
+            for _ in range(5):
+                slot.send(fake_message("note_on", note=60))
+            opened["A"].fail = False
+            slot.send(fake_message("note_on", note=61))
+            opened["A"].fail = True
+            slot.send(fake_message("note_on", note=62))
+        self.assertEqual(len(logs.records), 2)  # one per failure run, not per note
+
+    def test_slow_open_does_not_hold_the_engine_send_lock(self):
+        from threading import Event, Thread
+
+        patch, opened = fake_mido(["A"])
+        with patch:
+            mgr = MidiOutputManager(count=1)
+            mgr.refresh()
+            slot = mgr.slots[0]
+            open_entered = Event()
+            finish_open = Event()
+            new_port = FakePort("A-replacement")
+
+            def slow_open(name):
+                open_entered.set()
+                finish_open.wait(2.0)
+                return new_port
+
+            with mock.patch("pushgen.midi.output.mido.open_output", side_effect=slow_open):
+                opener = Thread(target=slot.open, args=("A",))
+                opener.start()
+                self.assertTrue(open_entered.wait(1.0))
+                send_done = Event()
+                sender = Thread(target=lambda: (slot.send(fake_message("note_on")),
+                                                send_done.set()))
+                sender.start()
+                try:
+                    self.assertTrue(send_done.wait(0.5), "send blocked behind a slow port open")
+                finally:
+                    finish_open.set()
+                    opener.join(1.0)
+                    sender.join(1.0)
+
+    def test_open_failure_warns_once_across_retries(self):
+        def broken(name):
+            raise OSError("busy")
+
+        with mock.patch.multiple(
+            "pushgen.midi.output.mido",
+            get_output_names=lambda: ["A"],
+            open_output=broken,
+            Message=mock.MagicMock(side_effect=fake_message),
+        ), self.assertLogs("pushgen.midi.output", level="WARNING") as logs:
+            mgr = MidiOutputManager(count=8)
+            for _ in range(4):  # hot-plug retries every interval
+                mgr.refresh()
+        self.assertEqual(len(logs.records), 1)
 
 
 class TestFanout(unittest.TestCase):

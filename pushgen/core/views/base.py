@@ -9,8 +9,9 @@ class View:
     def on_pad(self, conductor, i: int, j: int, velocity: int) -> None:
         return None
 
-    def on_encoder(self, conductor, name: str, delta: int) -> None:
-        return None
+    def on_encoder(self, conductor, name: str, delta: int) -> bool:
+        """Apply an encoder turn. Return True only when stored state actually changed."""
+        return False
 
     def pad_color(self, conductor, i: int, j: int) -> str:
         return "black"

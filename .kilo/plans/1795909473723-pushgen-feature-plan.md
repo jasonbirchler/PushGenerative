@@ -1,9 +1,9 @@
 # Plan: Implement Push Generative (PRD) incrementally
 
 Source of truth for features: `/Users/jason/workspace/PushGenerative/product_requirements.md`.
-Structure and decisions: `.kilo/plans/architecture.md` (D1-D10). This plan supersedes the
-"feature set TBD" and "persistence deferred" notes in `AGENTS.md` and `architecture.md`;
-update those files in M0 so agents stop reading the old status.
+Structure and decisions: `.kilo/plans/architecture.md` (D1-D13). This plan supersedes the
+original M0 scaffolding notes below; current architecture and status live in `AGENTS.md` and
+the architecture decision table.
 
 ## 1. Decisions (resolved in planning)
 
@@ -12,10 +12,12 @@ update those files in M0 so agents stop reading the old status.
 | P1 | Data model = PRD: `Device` (one per column, 8 max) owns `Clip`s on a (col,row) grid; `Clip` has a `Sequencer` type and params. | Replaces `Track`/`Step` in `core/state.py`. Step grid becomes one sequencer's editor (Euclidean). |
 | P2 | Clip playback scope = one active clip **per device**. | Launching stops only that device's clip at its loop boundary. Devices play in parallel. |
 | P3 | Generic devices get **virtual MIDI output ports** created by the app (macOS CoreMIDI, Linux ALSA). Matched hardware devices attach to existing ports. | Own milestone (M9). Not supported on Windows (not a target). |
-| P4 | Persistence (projects + settings file) lands **last** (M13). | Until then, state is in memory and the app always starts with the default project. |
+| P4 | Persistence (projects + settings file) is explicitly deferred from hardware acceptance. If resumed, it remains the later M13 product milestone. | Until then, state is in memory and the app always starts with the default project. M13 is not a predecessor/gate for M14. |
 | P5 | Sequencer rollout: Euclidean -> Arp -> Turing -> Vector -> L-System. | Euclidean is the first end-to-end slice. |
 | P6 | Sequencer logic is written **as isobar patterns**. | Clock-boundary behavior depends on isobar; M1 is a go/no-go spike before anything builds on it (see §4, R1). |
 | P7 | Device CC mappings: a converter script vendors a filtered subset of Pencil Research CSVs into JSON in the repo with CC-BY-SA-4.0 attribution. Runtime loads only the JSON. | Independent data lane (M12). |
+| P8 | `SimpleEngine` is a deprecated legacy scheduler, not the production engine or a PRD-compliant fallback. | Keep it only to avoid mixing removal with M14; it is not the M14 benchmark baseline. M15 removes it only after M14 passes. `EngineAdapter` remains. |
+| P9 | Runtime dependency source of truth is `pyproject.toml` plus `uv.lock`. | Pin the PyPI `isobar==0.2.1` and Pillow `13.0.0`; generate `requirements.txt`; CI runs `uv sync --locked`. GitHub isobar builds are unsupported even when they report the same version. |
 
 Deliberately changed from the current scaffold: the current `FanoutOutputDevice` broadcasts
 every event to all slots (AGENTS.md routing v0). The PRD requires one device per track/column,
@@ -38,25 +40,22 @@ waiting for.
 - Pad usage per sequencer follows the PRD: 64-pad note select for Arp/Euclid/Turing/etc.
   (Vector uses the VictorVector 8x8 mapping).
 
-## 3. Current scaffold: what changes
+## 3. M0 scaffold decisions (completed)
 
-- Reuse as-is: `core/events.py` (queue), `transport.py`, `midi/output.py` (slots, hot-plug,
-  fan-out core), `ui/render.py` diff contract, owner-thread loop in `app.py`.
-- Rewrite: `core/state.py` (Device/Clip/Project), `core/conductor.py` (becomes a dispatcher
-  over per-view handlers), `ui/modes.py` (modes become views with a stack), `ui/input.py`
-  (unchanged pattern, more intents), `engine/*` (per-sequencer patterns, quantized launch).
-- Bugs to fix in M0 (verified by reading the code):
-  - `Conductor.colors()` and `on_pad` loop only steps 0-7, but `NUM_STEPS = 16`. Steps 8-15
-    play but are never visible or editable.
-  - `IsobarEngine` schedules 0.25-beat events but derives the playhead as
-    `int(timeline.current_time) % 16`. That does not match a 16-step loop of 4 beats. Verify
-    isobar's `current_time` units, then define one step/tick unit in `config.py`
-    (`SimpleEngine` uses 16ths).
+This section records the original scaffold decisions, not current open work. M0 completed the
+`Device`/`Clip` model, `EngineAdapter`, owner-thread conductor, event queue, transport seam,
+`DisplayModel` contract, and test scaffolding. The 16-step display/playhead mismatch and lane
+rebuild design were resolved in the implementation milestones and are not M0 tasks.
+
+Current code ownership and concurrency invariants are maintained in `AGENTS.md`; current
+engine and MIDI decisions are in `.kilo/plans/architecture.md`.
+
 
 ## 4. Milestones
 
-Each milestone has a gate. Do not start a milestone until its predecessors pass.
-Lanes in §5 show what can run in parallel.
+Each milestone has a gate. Do not start a milestone until its predecessors pass. M13 is
+explicitly deferred and is not an M14/M15 predecessor; M14's entry gate below is the hardware
+acceptance gate. Lanes in §5 show what can run in parallel.
 
 ### M0 - Foundations (serial, blocks everything)
 Work:
@@ -95,12 +94,12 @@ stop/clear/restart:
   (1/32T to 1/4). Stop the previous clip at the same boundary.
 - Verify no double-scheduling on relaunch, no drift over a 60 s run, no stuck notes.
 
-Gate:
+Gate (passed; retained as the M1 historical result):
 - PASS: isobar handles per-device clips, quantized launch via named quantized updates, and a
-  defined stop-at-boundary call. Record the chosen calls in `architecture.md`.
-- FAIL: write an ADR in `architecture.md` that replaces isobar as the clock with the
-  `SimpleEngine` scheduler (engine-owned clock, isobar patterns generate events per tick).
-  The sequencer interface from M0 does not change. Re-plan M2-M8 only if the interface breaks.
+  defined stop-at-boundary call. D11 records the chosen calls.
+- If this gate is ever reopened and fails on a supported PyPI install, record a new
+  architecture decision before choosing a replacement. Do not silently switch to
+  `SimpleEngine`; it is deprecated and is not a PRD-compliant fallback (D12).
 
 Acceptance:
 - Scripted test: 4-bar clip launched during bar 2 starts exactly at bar 5 (in beats,
@@ -236,23 +235,85 @@ with CC-BY-SA-4.0 attribution. Encoders in Device View send the mapped CCs.
 Acceptance: converter is idempotent (second run gives byte-identical output). A device with
 no mapping shows generic CC numbers. Runtime does not touch the network or the CSV.
 
-### M13 - Persistence (last, per P4)
-Work: versioned JSON project file, settings file (`BUTTON_SETUP` "open last project or
-blank"), and a blank-project default on first run. Migrate the in-memory model to the saved
-schema.
+### M13 - Persistence (deferred; not an M14 gate)
 
-Acceptance: save -> load round-trip is identical for a full 8-device project. Corrupt file
-falls back to a blank project and logs a warning. A missing settings file is created with
-defaults.
+Status: deferred. This milestone is not required for hardware acceptance and is not a predecessor
+to M14 or M15. If persistence is approved later, resume the scope below as a separate product
+milestone; keep M14 based on the in-memory default project.
+
+Work (when scheduled): versioned JSON project file, settings file (`BUTTON_SETUP` "open last
+project or blank"), and a blank-project default on first run. Migrate the in-memory model to
+the saved schema.
+
+Acceptance (when scheduled): save -> load round-trip is identical for a full 8-device project.
+Corrupt file falls back to a blank project and logs a warning. A missing settings file is
+created with defaults.
 
 ### M14 - Hardware and RPi acceptance
-Work: run the checklist in `architecture.md` §12 on macOS with a real Push 2, then on the
-RPi (Pi model to be chosen; powered hub recommended).
+
+**Entry gate (complete before connecting the Push):**
+- `uv sync --locked` succeeds from a clean environment; `tests/test_isobar_api.py` confirms
+  PyPI `isobar==0.2.1` (not the GitHub build).
+- `uv run python -m pytest -q`, `uv run ruff check .`, and `uv run pushgen --dry-run` all pass.
+- Run `uv run python -m pushgen.bench --seconds 60 --edit-every 30 --json m14-preflight.json`
+  on the development host. Preserve the JSON as the non-hardware reference for tick
+  lateness, refresh cost, frame/LED counts and note output.
+- Select and record the Pi model, OS/Python version, powered-hub topology and connected
+  MIDI devices. `M14` results are not comparable without this environment record.
+
+**Phase 1 — macOS hardware smoke test:** run `architecture.md` §12 with a real Push 2 and
+external devices. Confirm pad/button/encoder events, BGR565 output, port identity, add/remove
+recovery, and no auto-assignment to either Push MIDI port. Save the port list and test notes.
+
+**Phase 2 — Raspberry Pi acceptance:** repeat the hardware checklist and run both the same
+60 s hardware-free benchmark workload and the live application with profiling enabled:
+
+```sh
+uv run python -m pushgen.bench --seconds 60 --edit-every 30 --json m14-rpi-bench.json
+uv run pushgen --profile-json m14-rpi-live.json  # Ctrl-C after at least 60 s of playback
+```
+
+Record benchmark JSON, live app/display frame rate, owner-loop tick lateness/missed ticks,
+render and Push dispatch durations, note counts, MIDI errors, and open/close events. Use an
+external MIDI loopback/monitor to verify scheduled note timing and loss; the app profile's tick
+lateness is owner-loop timing, not an external clock trace. Keep eight devices active through a
+hot-plug interval: unchanged ports must not close/reopen or change slots. If an acceptance check
+fails, fix and repeat the affected phase; do not proceed to M15.
+
+**Acceptance:**
+- Pad, button, and encoder events verified on hardware.
+- Frame rate and scheduler jitter recorded on the RPi; the RPi numbers, not macOS, are the bar.
+- Eight-port output with all devices active has no dropped ticks/notes and no unexpected
+  port remapping or periodic port churn.
+- `m14-preflight.json`, RPi benchmark JSON, hardware environment details, and the result are
+  retained with the release/acceptance record.
+
+### M15 - Decommission and remove SimpleEngine (requires M14 PASS)
+
+**Purpose:** remove the non-PRD legacy scheduler only after the isobar production engine has
+passed hardware and Raspberry Pi acceptance. `SimpleEngine` is not a production fallback
+(its launches are not quantized); keeping it beyond this gate duplicates scheduler behavior
+and increases maintenance surface. `EngineAdapter` remains the conductor/engine seam.
+
+Work:
+- Remove `--engine simple` and the SimpleEngine branch from `app.build_engine`; make the
+  isobar engine the only selectable engine, or remove the redundant selector entirely.
+- Delete `pushgen/engine/simple_engine.py` and `tests/test_engine_simple.py`.
+- Remove `StepAdvanced` from `core/events.py` and the conductor handler if the repository
+  search confirms SimpleEngine was its sole producer. Move any useful playhead assertions to
+  deterministic Isobar clock tests; keep test behavior, not implementation-specific tests.
+- Migrate any remaining tests that instantiate SimpleEngine only as a conductor fake to
+  `tests/fakes.RecordingEngine`; do not add a second test scheduler.
+- Remove stale SimpleEngine mentions from README/AGENTS, CLI help and benchmark notes.
 
 Acceptance:
-- Pad, button, and encoder events verified on hardware.
-- Frame rate and scheduler jitter logged on the RPi. The RPi numbers, not macOS, are the bar.
-- 8-port output throughput with all devices active shows no dropped ticks.
+- `grep -R SimpleEngine pushgen tests` has no remaining runtime/test references other than
+  the M15 migration note in the plan; `--engine simple` is no longer advertised or accepted.
+- `uv run python -m pytest -q`, `uv run ruff check .`, `uv run pushgen --dry-run`, and the
+  benchmark harness pass. Re-run the M14 hardware checklist's smoke tests to verify removal
+  did not change Isobar behavior.
+- Preserve `EngineAdapter` and its threadless test double; no public feature/API changes beyond
+  removing the explicitly deprecated engine selector.
 
 ## 5. Parallel lanes and file ownership
 
@@ -275,27 +336,25 @@ Coordination rules:
   coordinator decision and a reply to every lane.
 - `ui/input.py`: one owner at a time (lane E). Other lanes add intents only through
   `core/events.py`, which is coordinated the same way.
-- Shared test helpers (`tests/conftest.py`): owned by M0 only.
+- Shared test doubles and deterministic timing helpers live in `tests/fakes.py`; add only small
+  helpers that are genuinely shared and do not introduce a general fixture framework.
 
 ## 6. Risks and mitigations
 
-- R1 isobar quantized launch: confirmed in isobar source (`isobar/timelines/timeline.py:592`,
-  `track.py:180`). `Timeline.schedule(params, name=<device>, replace=True, quantize=N)`
-  updates an existing named track, and `Track.update(quantize=...)` defers the new event
-  stream to the next N-beat boundary via `Timeline._schedule_action` (private, but reached
-  only through the public `update`/`schedule` path). The outgoing stream keeps playing until
-  that boundary. Named replace also resets the event count and unmutes the track.
-  Remaining risks, to be tested in M1: (a) stopping at a boundary has no confirmed public
-  call (candidates: quantized update to a silent pattern, or `count`); (b) the current
-  `IsobarEngine._rebuild()` (stop, clear, restart) cannot give quantized launch and must be
-  replaced by named quantized updates; (c) notes already sounding at a swap must still be
-  released (`process_note_offs`). Fallback: the M1 FAIL path below.
-- R2 Turing and L-system need stateful generators inside isobar. Mitigation: custom
-  `PGenerator` subclasses, tested in M6/M8 against golden sequences.
-- R3 Pi CPU budget with Pillow text and 8 ports. Mitigation: glyph atlas, diff-only redraw,
-  30 FPS cap, benchmark in M4 and M14.
-- R4 Device-scope routing change (replaces broadcast). Mitigation: M9 gate test on a
-  loopback before any view lane depends on per-device output.
+- R1 isobar quantized launch: **resolved by the M1 PASS (D11)**. Named-track replacement and
+  quantized rest updates are covered by `tests/test_isobar_clock_spike.py`,
+  `tests/test_engine_isobar.py`, and `tests/test_isobar_policy.py`. The only supported
+  dependency is the locked PyPI release; `tests/test_isobar_api.py` catches GitHub builds that
+  report the same version with a renamed Timeline state attribute.
+- R2 Turing and L-System seeded output: implemented in M6/M8 and pinned by golden/equivalence
+  tests. `tests/test_refactor_equivalence.py` preserves the list-register RNG order, bounded
+  rewrite prefix, and lazy angle draw stream.
+- R3 Pi CPU budget with Pillow text and 8 ports. Mitigations: cached text masks, BGR565 diff
+  redraw, 30 FPS cap, Pillow 13 lock, structural golden plus tolerant text mask, and the M14
+  hardware-free/live profile runs. RPi measurements, not macOS, remain the acceptance bar.
+- R4 Device-scope routing: **implemented in M9**. Per-device slot routing, Push-port auto-
+  exclusion, stable hot-plug bindings, and eight-port behavior have hardware-free tests; M14
+  validates the actual loopback/hardware path.
 - R5 CC-BY-SA data in the repo. Mitigation: NOTICE file and converter; legal review of share-
   alike scope is the user's call, not this plan's.
 - R6 Mixer CC7 semantics are an assumption (§2). If wrong, only M10 changes. Swing binding is
@@ -303,7 +362,9 @@ Coordination rules:
 
 ## 7. Validation (every milestone)
 
-- `python3 -m pytest -q`, `ruff check .`, `python3 -m pushgen.app --dry-run`.
+- Clean-environment entry check: `uv sync --locked`.
+- Every milestone: `uv run python -m pytest -q`, `uv run ruff check .`, and
+  `uv run pushgen --dry-run`.
 - Hardware-free tests use `NullTransport` and `DummyOutputDevice` only.
 - Simulator run for any UI milestone (M3, M4, M10, M11).
 - Hardware and RPi checks only at M9 and M14.
