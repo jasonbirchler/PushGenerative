@@ -2,7 +2,7 @@ numpy
 pillow
 mido
 python-rtmidi
-isobar
+isobar==0.2.1
 # push2-python is not on PyPI. Install the local checkout (or the upstream repo):
 #   pip install -e /Users/jason/workspace/push2-python
 #   pip install git+https://github.com/ffont/push2-python
