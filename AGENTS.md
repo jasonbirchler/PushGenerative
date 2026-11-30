@@ -12,7 +12,8 @@ scope; this file only carries context that document does not.
   `.kilo/plans/1795909473723-pushgen-feature-plan.md`. M0 (foundations) is implemented:
   Project/Device/Clip model, sequencer registry (Euclid reference, four stubs), view
   registry, DisplayModel contract. M8 (L-System) is implemented in this lane; arp,
-  turing, and vector remain stubs until their lanes land.
+  turing, and vector remain stubs until their lanes land. M9 (devices, per-device routing,
+  virtual ports) is implemented in this lane.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
   RPi benchmarking (M14). Per-device routing and virtual ports are M9.
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
