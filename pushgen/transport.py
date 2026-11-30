@@ -58,6 +58,12 @@ class PushTransport:
         self.push = push2_python.Push2(
             use_user_midi_port=use_user_midi_port, run_simulator=run_simulator
         )
+        try:
+            # The first configure_midi() call in Push2.__init__ may be rate-limited;
+            # open MIDI out directly so the initial LED batch is not silently dropped.
+            self.push.configure_midi_out()
+        except push2_python.Push2MIDIeviceNotFound:
+            log.debug("Push 2 MIDI output is unavailable during startup")
         self._pad_cb: Callable | None = None
         self._pad_released_cb: Callable | None = None
         self._btn_cb: Callable | None = None

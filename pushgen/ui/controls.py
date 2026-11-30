@@ -25,3 +25,25 @@ HOLD_VIEW_BUTTONS = (MIX_BUTTON, CLIP_BUTTON, DEVICE_BUTTON)
 LOWER_ROW_BUTTONS = tuple(f"Lower Row {n}" for n in range(1, 9))
 TRACK_ENCODERS = tuple(f"Track{n} Encoder" for n in range(1, 9))
 QUANTIZE_BUTTONS = ("1/32t", "1/32", "1/16t", "1/16", "1/8t", "1/8", "1/4t", "1/4")
+
+# Push button names used for LED feedback. Quantize buttons are the only other
+# button group on the right side; unsupported/TBD controls are intentionally omitted.
+BUTTONS = (
+    "Tap Tempo", "Metronome", "Delete", "Undo", "Mute", "Solo", "Stop",
+    "Convert", "Double Loop", "Quantize", "Duplicate", "New", "Fixed Length",
+    "Automate", "Record", PLAY_BUTTON, *QUANTIZE_BUTTONS, SETUP_BUTTON, "User",
+    ADD_DEVICE_BUTTON, "Add Track", DEVICE_BUTTON, MIX_BUTTON, "Browse", CLIP_BUTTON,
+    "Master", "Up", "Down", "Left", "Right", "Repeat", "Accent", SCALE_BUTTON,
+    "Layout", NOTE_BUTTON, SESSION_BUTTON, "Octave Up", "Octave Down",
+    PAGE_LEFT_BUTTON, PAGE_RIGHT_BUTTON, "Shift", "Select", *LOWER_ROW_BUTTONS,
+)
+
+BW_BUTTONS = frozenset(BUTTONS[:16])
+BUTTON_AVAILABLE = "light_gray"
+BUTTON_ACTIVE = "white"
+COLOR_BUTTON_ACTIVE = {
+    PLAY_BUTTON: "green",
+    "Record": "red",
+    "Mute": "blue",
+    "Solo": "yellow",
+}

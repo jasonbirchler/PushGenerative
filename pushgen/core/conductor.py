@@ -47,7 +47,12 @@ from ..midi.output import output_for, virtual_port_name
 from ..transport import NullTransport
 from ..ui.controls import (
     ADD_DEVICE_BUTTON,
+    BUTTON_ACTIVE,
+    BUTTON_AVAILABLE,
+    BUTTONS,
+    BW_BUTTONS,
     CLIP_BUTTON,
+    COLOR_BUTTON_ACTIVE,
     DEVICE_BUTTON,
     HOLD_VIEW_BUTTONS,
     LOWER_ROW_BUTTONS,
@@ -112,6 +117,8 @@ class Conductor:
         self._dirty = True
         self._dirty_devices: set[int] = set()
         self._last_pads = [[None] * GRID for _ in range(GRID)]
+        self._last_buttons: dict[str, str] = {}
+        self._selected_quantize: str | None = None
         self._press_at: dict[str, float] = {}
         self._press_was_toggled: dict[str, bool] = {}
         self._toggled_view: str | None = None
@@ -149,6 +156,7 @@ class Conductor:
         self.cursor_device = device
         self.cursor_row = row
         self._dirty = True
+        self._refresh_button_colors()
 
     def cursor_device_obj(self):
         return self.state.device(self.cursor_device)
@@ -166,6 +174,7 @@ class Conductor:
         device.active_row = row
         self.engine.apply_launch(index, quantize)
         self._dirty = True
+        self._refresh_button_colors()
 
     def stop_device(self, index: int, quantize: float = DEFAULT_LAUNCH_QUANTIZE_BEATS) -> None:
         device = self.state.device(index)
@@ -174,6 +183,7 @@ class Conductor:
         device.active_row = None
         self.engine.apply_launch(index, quantize)
         self._dirty = True
+        self._refresh_button_colors()
 
     def launch_row(self, row: int, quantize: float) -> None:
         for index, device in enumerate(self.state.devices):
@@ -266,6 +276,7 @@ class Conductor:
         self.modes.set(SESSION)
         self.page = 0
         self._dirty = True
+        self._refresh_button_colors()
 
     def add_device_lines(self) -> tuple[str, ...]:
         options = self.add_device_options()
@@ -284,6 +295,8 @@ class Conductor:
         self.modes.set(mode)
         self._toggled_view = None
         self.page = 0
+        self._dirty = True
+        self._refresh_button_colors()
 
     def _toggle_simple_view(self, mode: str) -> None:
         if self.modes.current == mode:
@@ -292,6 +305,8 @@ class Conductor:
             self.modes.set(mode)
         self._toggled_view = None
         self.page = 0
+        self._dirty = True
+        self._refresh_button_colors()
 
     def _press_hold_view(self, name: str, at: float) -> None:
         mode = _HOLD_BUTTON_MODES[name]
@@ -303,6 +318,7 @@ class Conductor:
         self.modes.set(mode)
         self.page = 0
         self._dirty = True
+        self._refresh_button_colors()
 
     def on_button_release(self, name: str, at: float | None = None) -> None:
         if name not in HOLD_VIEW_BUTTONS:
@@ -332,6 +348,7 @@ class Conductor:
             self.modes.set(mode)
         self.page = 0
         self._dirty = True
+        self._refresh_button_colors()
 
     def on_button(self, name: str, at: float | None = None) -> None:
         now = time.monotonic() if at is None else at
@@ -352,6 +369,7 @@ class Conductor:
                 self.add_device_cursor = 0
                 self.add_device_color_index = 0
                 self.page = 0
+            self._refresh_button_colors()
         elif name in HOLD_VIEW_BUTTONS:
             self._press_hold_view(name, now)
         elif name == SETUP_BUTTON:
@@ -371,13 +389,17 @@ class Conductor:
                 self.confirm_add_device()
             else:
                 self.cursor_device = LOWER_ROW_BUTTONS.index(name)
+                self._refresh_button_colors()
         elif name in QUANTIZE_BUTTONS:
+            self._selected_quantize = name
             self.launch_row(self.cursor_row, QUANTIZE_BEATS[name])
+            self._refresh_button_colors()
         elif name == NEW_BUTTON and self.modes.current == NOTE:
             self.add_clip()
         else:
             return
         self._dirty = True
+        self._refresh_button_colors()
 
     def page_count(self) -> int:
         header = view_for(self.modes.current).header_cells(self)
@@ -391,6 +413,7 @@ class Conductor:
             self.page = page
             self.param_page = page
             self._dirty = True
+            self._refresh_button_colors()
         return self.page
 
     def on_encoder(self, name: str, delta: int) -> None:
@@ -414,6 +437,61 @@ class Conductor:
             return
         self.playhead = step
         self._dirty = True
+        self._refresh_button_colors()
+
+    def _engine_running(self) -> bool:
+        thread = getattr(self.engine, "_thread", None)
+        if thread is not None:
+            return thread.is_alive()
+        clock = getattr(self.engine, "clock", None)
+        return bool(clock and getattr(clock, "running", False))
+
+    def button_color_name(self, name: str) -> str:
+        """Return documented availability/active LED color for a Push button."""
+        if name not in BUTTONS:
+            return "black"
+        active = False
+        if name == PLAY_BUTTON:
+            active = self._engine_running()
+        elif name == STOP_BUTTON:
+            active = not self._engine_running()
+        elif name in LOWER_ROW_BUTTONS:
+            active = LOWER_ROW_BUTTONS.index(name) == self.cursor_device
+        elif name in HOLD_VIEW_BUTTONS:
+            active = self.modes.overlay == _HOLD_BUTTON_MODES[name]
+        elif name == NOTE_BUTTON:
+            active = self.modes.base == NOTE and self.modes.overlay is None
+        elif name == SESSION_BUTTON:
+            active = self.modes.base == SESSION and self.modes.overlay is None
+        elif name == ADD_DEVICE_BUTTON:
+            active = self.modes.current == ADD_DEVICE
+        elif name == SETUP_BUTTON:
+            active = self.modes.current == SETUP
+        elif name == SCALE_BUTTON:
+            active = self.modes.current == SCALE
+        elif name == PAGE_LEFT_BUTTON:
+            active = self.page > 0
+        elif name == PAGE_RIGHT_BUTTON:
+            active = self.page < self.page_count() - 1
+        elif name in QUANTIZE_BUTTONS:
+            active = name == self._selected_quantize
+        if active:
+            if name in BW_BUTTONS:
+                return BUTTON_ACTIVE
+            if name in LOWER_ROW_BUTTONS:
+                device = self.state.device(LOWER_ROW_BUTTONS.index(name))
+                return device.color if device is not None else BUTTON_ACTIVE
+            if name in COLOR_BUTTON_ACTIVE:
+                return COLOR_BUTTON_ACTIVE[name]
+            return BUTTON_ACTIVE
+        return BUTTON_AVAILABLE
+
+    def _refresh_button_colors(self) -> None:
+        for name in BUTTONS:
+            color = self.button_color_name(name)
+            if color != self._last_buttons.get(name):
+                self.transport.set_button_color(name, color)
+                self._last_buttons[name] = color
 
     def pad_color_name(self, i: int, j: int) -> str:
         return view_for(self.modes.current).pad_color(self, i, j)
@@ -438,6 +516,7 @@ class Conductor:
                 if name != self._last_pads[i][j]:
                     self.transport.set_pad_color(i, j, name)
                     self._last_pads[i][j] = name
+        self._refresh_button_colors()
 
         view = view_for(self.modes.current)
         header = view.header_cells(self)
