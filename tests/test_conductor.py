@@ -128,7 +128,7 @@ class TestNoteMode(unittest.TestCase):
         conductor.handle(ButtonPressed("Note"))
         device_color = state.devices[0].color
         self.assertEqual(conductor.pad_color_name(0, 0), device_color)
-        self.assertEqual(conductor.pad_color_name(4, 7), "black")
+        self.assertEqual(conductor.pad_color_name(1, 0), "black")
 
 
 class TestSessionMode(unittest.TestCase):
@@ -136,7 +136,7 @@ class TestSessionMode(unittest.TestCase):
         conductor, engine, _, state, _ = make_conductor()
         state.devices[0].clips.append(Clip(col=0, row=1, params=default_euclid_params()))
         conductor.handle(ButtonPressed("Session"))
-        conductor.handle(PadPressed(0, 1, 100))
+        conductor.handle(PadPressed(1, 0, 100))
         self.assertEqual(state.devices[0].active_row, 1)
         self.assertEqual(engine.launches, [(0, 1.0)])
 
@@ -150,7 +150,7 @@ class TestSessionMode(unittest.TestCase):
     def test_pad_on_empty_slot_moves_cursor_only(self):
         conductor, engine, _, state, _ = make_conductor()
         conductor.handle(ButtonPressed("Session"))
-        conductor.handle(PadPressed(0, 5, 100))
+        conductor.handle(PadPressed(5, 0, 100))
         self.assertEqual((conductor.cursor_device, conductor.cursor_row), (0, 5))
         self.assertEqual(engine.launches, [])
 
@@ -178,7 +178,7 @@ class TestSessionMode(unittest.TestCase):
         conductor, _, _, state, _ = make_conductor()
         state.devices[0].clips.append(Clip(col=0, row=3, params=default_euclid_params()))
         conductor.handle(ButtonPressed("Session"))
-        self.assertEqual(conductor.pad_color_name(0, 3), "dim")
+        self.assertEqual(conductor.pad_color_name(3, 0), "dim")
 
 
 class TestGlobalControls(unittest.TestCase):

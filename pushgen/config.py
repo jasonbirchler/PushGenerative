@@ -45,11 +45,28 @@ DEVICE_COLORS = [
     "cyan", "magenta", "orange", "white",
 ]
 
+# push2-python's default RGB palette only knows a subset of names. Sending an
+# unknown name makes get_rgb_color() silently return the default (green), so the
+# app's display-only names are translated to the closest palette name for LEDs.
+PUSH_COLOR_ALIASES = {
+    "dim": "light_gray",
+    "cyan": "turquoise",
+    "magenta": "pink",
+}
+
+
+def to_push_color(name: str) -> str:
+    """Map an app palette name to a name push2-python can resolve for LEDs."""
+    return PUSH_COLOR_ALIASES.get(name, name)
+
 # Display layout colors (PRD display section)
 DISPLAY_BACKGROUND = (0, 0, 0)
 DISPLAY_TEXT = (235, 235, 235)
 DISPLAY_TEXT_DIM = (150, 150, 150)
 DISPLAY_GRID = (38, 38, 38)
+
+# Header value boxes shown per page (M10 paging)
+PAGE_SIZE = 8
 
 # Sequencer areas (PRD-derived values only; lanes add their own blocks)
 EUCLID_PULSES = tuple(range(1, 10))
@@ -173,13 +190,17 @@ MIN_CHANNEL = 0
 MAX_CHANNEL = 15
 MIN_VOLUME = 0
 MAX_VOLUME = 127
+CC_VOLUME = 7
+DEFAULT_VOLUME = 100
 
 # Hold-vs-toggle (M10)
 HOLD_SECONDS = 0.4
 
 # Note mode pad layout: pad (col, row) -> PAD_NOTE_BASE + col + PAD_NOTE_ROW_INTERVAL * row
+# The interval must be >= the 8 columns so all 64 pads map to distinct notes
+# (36..99, matching the Push pad note numbers); 5 caused 21 pad/note collisions.
 PAD_NOTE_BASE = 36
-PAD_NOTE_ROW_INTERVAL = 5
+PAD_NOTE_ROW_INTERVAL = 8
 
 # Local push2-python checkout. Override with PUSHGEN_PUSH2_PATH on other hosts.
 LOCAL_PUSH2_PATH = os.environ.get(

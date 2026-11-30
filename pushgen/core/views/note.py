@@ -30,7 +30,8 @@ class NoteView(View):
         clip = conductor.cursor_clip()
         if not _editable(clip):
             return
-        note = pad_note(i, j)
+        # (i, j) is (row, column) on the Push; pad_note takes (column, row).
+        note = pad_note(j, i)
         notes = list(clip.params.get("notes", []))
         if note in notes:
             notes.remove(note)
@@ -59,7 +60,8 @@ class NoteView(View):
         if not _note_clip(clip):
             return "black"
         device = conductor.cursor_device_obj()
-        note = pad_note(i, j)
+        # (i, j) is (row, column) on the Push; pad_note takes (column, row).
+        note = pad_note(j, i)
         if note in clip.params.get("notes", []):
             return device.color
         in_scale = note % 12 in scale_pitch_classes(conductor.state.root, conductor.state.scale)

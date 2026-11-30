@@ -7,7 +7,8 @@ thread drains the queue and is the only place state and Push output are mutated.
 from __future__ import annotations
 
 import queue
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 
 
 class Event:
@@ -30,11 +31,13 @@ class PadReleased(Event):
 @dataclass(frozen=True)
 class ButtonPressed(Event):
     name: str
+    at: float = field(default_factory=time.monotonic, compare=False)
 
 
 @dataclass(frozen=True)
 class ButtonReleased(Event):
     name: str
+    at: float = field(default_factory=time.monotonic, compare=False)
 
 
 @dataclass(frozen=True)

@@ -79,12 +79,13 @@ def main(argv=None) -> int:
         )
 
     engine = build_engine(args.engine, state, output, events)
-    conductor = Conductor(state, engine, renderer, transport)
+    conductor = Conductor(state, engine, renderer, transport, midi_manager=manager)
 
     router = InputRouter(events)
     transport.on_pad(router.pad_pressed)
     transport.on_pad_released(router.pad_released)
     transport.on_button(router.button_pressed)
+    transport.on_button_released(router.button_released)
     transport.on_encoder(router.encoder_rotated)
 
     engine.load(state)

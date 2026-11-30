@@ -12,7 +12,7 @@ import logging
 import sys
 from collections.abc import Callable
 
-from .config import LOCAL_PUSH2_PATH
+from .config import LOCAL_PUSH2_PATH, to_push_color
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +23,7 @@ class NullTransport:
     def on_pad(self, cb: Callable) -> None: self._pad_cb = cb
     def on_pad_released(self, cb: Callable) -> None: self._pad_released_cb = cb
     def on_button(self, cb: Callable) -> None: self._btn_cb = cb
+    def on_button_released(self, cb: Callable) -> None: self._btn_released_cb = cb
     def on_encoder(self, cb: Callable) -> None: self._enc_cb = cb
 
     def set_pad_color(self, i: int, j: int, color: str) -> None: pass
@@ -34,6 +35,7 @@ class NullTransport:
     _pad_cb: Callable | None = None
     _pad_released_cb: Callable | None = None
     _btn_cb: Callable | None = None
+    _btn_released_cb: Callable | None = None
     _enc_cb: Callable | None = None
 
 
@@ -59,6 +61,7 @@ class PushTransport:
         self._pad_cb: Callable | None = None
         self._pad_released_cb: Callable | None = None
         self._btn_cb: Callable | None = None
+        self._btn_released_cb: Callable | None = None
         self._enc_cb: Callable | None = None
         self._register(push2_python)
 
@@ -78,6 +81,11 @@ class PushTransport:
             if self._btn_cb:
                 self._btn_cb(button_name)
 
+        @p2p.on_button_released()
+        def _btn_released(push, button_name):
+            if self._btn_released_cb:
+                self._btn_released_cb(button_name)
+
         @p2p.on_encoder_rotated()
         def _enc(push, encoder_name, increment):
             if self._enc_cb:
@@ -86,13 +94,14 @@ class PushTransport:
     def on_pad(self, cb: Callable) -> None: self._pad_cb = cb
     def on_pad_released(self, cb: Callable) -> None: self._pad_released_cb = cb
     def on_button(self, cb: Callable) -> None: self._btn_cb = cb
+    def on_button_released(self, cb: Callable) -> None: self._btn_released_cb = cb
     def on_encoder(self, cb: Callable) -> None: self._enc_cb = cb
 
     def set_pad_color(self, i: int, j: int, color: str) -> None:
-        self.push.pads.set_pad_color((i, j), color=color)
+        self.push.pads.set_pad_color((i, j), color=to_push_color(color))
 
     def set_button_color(self, name: str, color: str) -> None:
-        self.push.buttons.set_button_color(name, color=color)
+        self.push.buttons.set_button_color(name, color=to_push_color(color))
 
     def set_all_black(self) -> None:
         self.push.pads.set_all_pads_to_black()

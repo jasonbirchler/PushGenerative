@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..config import ARP_DEFAULT_NOTES
-from ..core.parameters import PAGE_SIZE, params_for
+from ..config import ARP_DEFAULT_NOTES, PAGE_SIZE
+from ..core.parameters import params_for
 from ..sequencers.turing import turing_sequence
 
 _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
@@ -71,12 +71,35 @@ def _info_lines(state, clip, notes) -> tuple[str, ...]:
     lines.append(detail)
     return tuple(lines)
 
-
 def build_display_model(
-    state, view_name: str, playhead: int | None, device_index: int = 0, page: int = 0
+    state,
+    view_name: str,
+    playhead: int | None,
+    device_index: int = 0,
+    page: int = 0,
+    row: int | None = None,
+    info_lines: tuple[str, ...] | None = None,
+    title: str | None = None,
+    header: tuple[HeaderCell, ...] | None = None,
 ) -> DisplayModel:
+    """Build the display model.
+
+    ``row`` selects the clip shown in the header/notes. When given (Note mode) it is
+    the cursor row, so the header matches the clip the encoders edit even when that
+    clip is not the one currently playing. When omitted (Session mode) the device's
+    active (playing) clip is shown.
+
+    Overlay views may supply ``header``/``title``/``info_lines`` to replace the
+    clip-derived defaults (M10 Mixer/Clip/Device/Setup/Scale/Add Device).
+    """
     device = state.device(device_index)
-    clip = state.active_clip(device) if device is not None else None
+    if device is None:
+        clip = None
+    elif row is not None:
+        clip = device.clip_at(row)
+    else:
+        clip = state.active_clip(device)
+
     if clip is None:
         notes = ()
     elif clip.sequencer == "arp":
@@ -85,6 +108,12 @@ def build_display_model(
         notes = tuple(turing_sequence(clip.params, state))
     else:
         notes = tuple(int(n) for n in clip.params.get("notes", ()))
+
+    if header is None:
+        cells = _header_cells(clip, page)
+    else:
+        cells = tuple(header)[:PAGE_SIZE]
+        cells = cells + tuple(HeaderCell("", "") for _ in range(PAGE_SIZE - len(cells)))
 
     footer = tuple(
         FooterCell(
@@ -96,9 +125,9 @@ def build_display_model(
         for d in state.devices
     )
     return DisplayModel(
-        title=view_name.capitalize(),
-        info_lines=_info_lines(state, clip, notes),
-        header=_header_cells(clip, page),
+        title=title or view_name.capitalize(),
+        info_lines=info_lines if info_lines is not None else _info_lines(state, clip, notes),
+        header=cells,
         footer=footer,
         playhead=playhead,
         notes=notes,

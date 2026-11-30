@@ -12,11 +12,13 @@ import random
 import threading
 import time
 
-from ..config import GATE_SECONDS, NUM_STEPS
+from ..config import GATE_SECONDS
 from ..core.events import StepAdvanced
+from ..midi.output import output_for
 from ..sequencers import get_sequencer
 from ..sequencers.euclid import euclidean
 from .adapter import EngineAdapter
+from .loop import active_loop_steps
 
 __all__ = ["SimpleEngine", "euclidean"]
 
@@ -68,23 +70,25 @@ class SimpleEngine(EngineAdapter):
         return (60.0 / self.tempo) / steps_per_beat
 
     def _run(self) -> None:
-        step = 0
+        tick = 0
         next_time = time.monotonic()
         while not self._stop.is_set():
             now = time.monotonic()
             if now < next_time:
                 time.sleep(min(next_time - now, 0.005))
                 continue
-            self._step = step
-            self._emit(step, now)
+            # Emit against an unbounded tick so lanes longer than NUM_STEPS play in
+            # full; wrap only the reported playhead to the active loop length.
+            self._emit(tick, now)
+            self._step = tick % active_loop_steps(self.state)
             if self.events is not None:
-                self.events.put(StepAdvanced(step))
+                self.events.put(StepAdvanced(self._step))
             if self.on_step is not None:
                 try:
-                    self.on_step(step)
+                    self.on_step(self._step)
                 except Exception:
                     pass
-            step = (step + 1) % max(1, NUM_STEPS)
+            tick += 1
             next_time += self._step_seconds()
 
     def _emit(self, step: int, now: float) -> None:
@@ -95,19 +99,23 @@ class SimpleEngine(EngineAdapter):
             clip = self.state.active_clip(device)
             if device.muted or clip is None:
                 continue
+            target = output_for(self.output, device.port)
+            if target is None:
+                continue
             sequencer = get_sequencer(clip.sequencer)
             for out in sequencer.notes(clip, step, device, self.state, self._rng):
-                self.output.note_on(note=out.note, velocity=out.velocity, channel=out.channel)
-                self._gate_until.append((now + GATE_SECONDS, out.note, out.channel))
+                target.note_on(note=out.note, velocity=out.velocity, channel=out.channel)
+                self._gate_until.append(
+                    (now + GATE_SECONDS, out.note, out.channel, target)
+                )
 
     def _release_due(self, now: float) -> None:
         if not self._gate_until:
             return
         still: list[tuple] = []
-        for until, note, channel in self._gate_until:
+        for until, note, channel, target in self._gate_until:
             if until <= now:
-                if self.output is not None:
-                    self.output.note_off(note=note, channel=channel)
+                target.note_off(note=note, channel=channel)
             else:
-                still.append((until, note, channel))
+                still.append((until, note, channel, target))
         self._gate_until = still

@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import math
 
-from ..config import NUM_STEPS, STEP_BEATS
+from ..config import STEP_BEATS
+from ..midi.output import output_for
 from ..sequencers import get_sequencer
 from .adapter import EngineAdapter
 from .isobar_clock import IsobarClock
+from .loop import active_loop_steps
 
 _EPS = 1e-9
 
@@ -52,7 +54,9 @@ class IsobarEngine(EngineAdapter):
 
     def apply_launch(self, index: int, quantize: float = 0.0) -> None:
         clock = self._ensure_clock()
-        wanted = self._lanes_for(index)
+        device = self.state.device(index) if self.state is not None else None
+        target = output_for(self.output, device.port if device is not None else None)
+        wanted = self._lanes_for(index) if target is not None else {}
         previous = self._sounding.get(index, {})
         boundary = self._boundary(clock.beat, quantize)
         for key in previous.keys() - wanted.keys():
@@ -66,6 +70,7 @@ class IsobarEngine(EngineAdapter):
                 quantize=quantize,
                 step_beats=lane.step_beats,
                 velocity=lane.velocity,
+                output_device=target,
             )
             self._retiring.pop(key, None)
         self._sounding[index] = wanted
@@ -75,7 +80,7 @@ class IsobarEngine(EngineAdapter):
         if self.clock is None or not self.clock.running:
             return None
         try:
-            return int(self.clock.beat / STEP_BEATS) % max(1, NUM_STEPS)
+            return int(self.clock.beat / STEP_BEATS) % active_loop_steps(self.state)
         except Exception:
             return None
 
