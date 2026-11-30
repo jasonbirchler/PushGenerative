@@ -9,9 +9,10 @@ scope; this file only carries context that document does not.
 - Structural scaffolding is implemented (transport, owner-thread conductor, event queue,
   simple + isobar engines, diffed BGR565 renderer, 8-port MIDI fan-out, modes, tests).
 - Feature set is defined by `product_requirements.md`; delivery order is in
-  `.kilo/plans/1795909473723-pushgen-feature-plan.md`. Implemented: M0 (foundations),
-  M1 (clock spike), M2 (Euclid), M3 (Session/Note wiring), M4 (display layout),
-  M5 (Arp), M7 (Vector), and M8 (L-System). Turing is still a stub.
+  `.kilo/plans/1795909473723-pushgen-feature-plan.md`. M0 (foundations) is implemented:
+  Project/Device/Clip model, sequencer registry (Euclid reference, four stubs), view
+  registry, DisplayModel contract. M8 (L-System) is implemented in this lane; arp,
+  turing, and vector remain stubs until their lanes land.
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1),
   RPi benchmarking (M14). Per-device routing and virtual ports are M9.
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
@@ -49,8 +50,8 @@ pushgen/core/state.py     ProjectState -> Device (color, channel, muted, active_
                           (sequencer key, params dict, swing); Euclid params live in Clip.params
 pushgen/core/views/       per-mode pad/encoder handlers (NoteView, SessionView); registry by mode
 pushgen/ui/controls.py    Push 2 control names used by views
-pushgen/sequencers/       Sequencer interface + registry; euclid.py, arp.py, vector.py,
-                          and lsystem.py are implemented, turing is a stub for its lane
+pushgen/sequencers/       Sequencer interface + registry; euclid.py is the reference,
+                          lsystem.py is implemented, arp/turing/vector are stubs for their lanes
 pushgen/ui/display_model.py  DisplayModel contract (renderer consumes it, M4)
 pushgen/engine/           EngineAdapter, SimpleEngine, IsobarEngine
 pushgen/midi/output.py    DeviceSlot, MidiOutputManager, FanoutOutputDevice, Dummy
