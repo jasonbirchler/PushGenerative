@@ -33,6 +33,11 @@ class ButtonPressed(Event):
 
 
 @dataclass(frozen=True)
+class ButtonReleased(Event):
+    name: str
+
+
+@dataclass(frozen=True)
 class EncoderRotated(Event):
     name: str
     delta: int
