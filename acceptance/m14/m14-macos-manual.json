@@ -1,0 +1,78 @@
+{
+  "duration_s": 88.512,
+  "frames_per_second": 4.09,
+  "ticks": 2656,
+  "missed_ticks": 0,
+  "events": 357,
+  "frames_pushed": 362,
+  "pad_led_writes": 46,
+  "button_led_writes": 2,
+  "frames_dropped": 351,
+  "tick_lateness_ms": {
+    "n": 2656,
+    "mean": 2.6666,
+    "p50": 2.7262,
+    "p95": 5.0127,
+    "p99": 5.0395,
+    "max": 12.2946
+  },
+  "drain_ms": {
+    "n": 2656,
+    "mean": 0.0127,
+    "p50": 0.011,
+    "p95": 0.0228,
+    "p99": 0.0499,
+    "max": 0.234
+  },
+  "refresh_ms": {
+    "n": 2656,
+    "mean": 2.2799,
+    "p50": 0.007,
+    "p95": 15.7001,
+    "p99": 16.0945,
+    "max": 22.2048
+  },
+  "render_ms": {
+    "n": 713,
+    "mean": 1.0663,
+    "p50": 1.0144,
+    "p95": 1.3369,
+    "p99": 1.7872,
+    "max": 7.0417
+  },
+  "display_push_ms": {
+    "n": 362,
+    "mean": 14.4555,
+    "p50": 14.42,
+    "p95": 14.873,
+    "p99": 15.223,
+    "max": 15.934
+  },
+  "midi_ports_at_stop": {
+    "opens": 2,
+    "closes": 0,
+    "open_errors": 0,
+    "send_errors": 0,
+    "messages": 707,
+    "note_on": 354,
+    "note_off": 353,
+    "control_change": 0,
+    "open_slots": 2,
+    "assigned_slots": 2,
+    "available_ports": 4
+  },
+  "engine": "isobar",
+  "midi_ports_after_shutdown": {
+    "opens": 2,
+    "closes": 2,
+    "open_errors": 0,
+    "send_errors": 0,
+    "messages": 772,
+    "note_on": 354,
+    "note_off": 354,
+    "control_change": 64,
+    "open_slots": 0,
+    "assigned_slots": 2,
+    "available_ports": 4
+  }
+}

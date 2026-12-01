@@ -77,6 +77,8 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
     frames_dropped = conductor.frames_dropped
     transport = conductor.transport
     renderer = conductor.renderer
+    hotplug_scans = 0
+    midi_before = manager.metrics() if profile and manager is not None else None
 
     # Wrap only in profile mode; normal engine/UI paths pay no instrumentation cost.
     originals = None
@@ -136,6 +138,8 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
             if manager is not None and now - last_hotplug >= HOTPLUG_INTERVAL_SECONDS:
                 manager.refresh()
                 last_hotplug = now
+                if profile:
+                    hotplug_scans += 1
 
             if dry_run and now - started > 1.2:
                 break
@@ -161,10 +165,18 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
         "frames_per_second": round(totals["frames_pushed"] / duration, 2) if duration else 0.0,
         **totals,
         "frames_dropped": conductor.frames_dropped - frames_dropped,
+        "hotplug_scans": hotplug_scans,
         **{name: _percentiles(values) for name, values in samples.items()},
     }
     if manager is not None:
-        report["midi_ports_at_stop"] = manager.metrics()
+        at_stop = manager.metrics()
+        report["midi_ports_at_stop"] = at_stop
+        if midi_before is not None:
+            report["midi_ports_during_run"] = {
+                key: at_stop[key] - midi_before.get(key, 0)
+                for key in ("opens", "closes", "open_errors", "send_errors",
+                            "messages", "note_on", "note_off", "control_change")
+            }
     return report
 
 
@@ -248,6 +260,7 @@ def main(argv=None) -> int:
         profile_report["engine"] = args.engine
         if manager is not None:
             profile_report["midi_ports_after_shutdown"] = manager.metrics()
+            profile_report["midi_slots_after_shutdown"] = manager.slot_metrics()
         if isinstance(output, DummyOutputDevice):
             profile_report["output_events"] = len(output.events)
             profile_report["note_on"] = sum(event[0] == "note_on" for event in output.events)

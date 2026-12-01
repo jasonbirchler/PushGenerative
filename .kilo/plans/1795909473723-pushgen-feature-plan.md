@@ -251,6 +251,13 @@ created with defaults.
 
 ### M14 - Hardware and RPi acceptance
 
+Status: entry gate complete on the macOS development host (`26be3bc`); preflight benchmark and
+environment record are in `acceptance/m14/`. Phase 1 live Push 2 testing has passed input,
+display-path, port-exclusion, hot-plug recovery, and per-device routing with IAC loopback
+timing/loss checks on three software ports. Open: eight distinct live outputs, hot-plug with
+eight devices active, and a hardware-level timing trace. Phase 2 (RPi) is pending; M14 is not
+passed.
+
 **Entry gate (complete before connecting the Push):**
 - `uv sync --locked` succeeds from a clean environment; `tests/test_isobar_api.py` confirms
   PyPI `isobar==0.2.1` (not the GitHub build).

@@ -1,0 +1,242 @@
+# M14 hardware and Raspberry Pi acceptance record
+
+Status: **entry gate complete; Phase 1 mostly complete; Phase 2 pending.** This is not an M14
+PASS yet. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug recovery, and
+per-device routing with IAC loopback timing and loss checks on the three software synth ports.
+Open Phase 1 items: eight distinct live outputs (needs an eighth port), hot-plug with all eight
+devices active, and a hardware-level timing trace. Phase 2 (RPi) has not started.
+
+Source of truth: `.kilo/plans/1795909473723-pushgen-feature-plan.md` (M14) and
+`.kilo/plans/architecture.md` section 12.
+
+## Environment record
+
+### Development host (macOS preflight)
+
+| Item | Value |
+|---|---|
+| Recorded | 2026-11-30 |
+| Git commit | `26be3bc` (`kilo/sore-girdle`) |
+| Hardware | Apple silicon, arm64 |
+| OS | macOS 15.8.2 (24H232) |
+| Python | 3.12.6 |
+| Dependency state | `uv sync --locked` in a fresh `.venv` |
+| isobar | 0.2.1 (PyPI release; `tests/test_isobar_api.py` passes) |
+| Pillow | 13.0.0 |
+| push2-python | `/Users/jason/workspace/push2-python` (local checkout) |
+| MIDI outputs visible | `Keybow`, `Ableton Push 2 Live Port`, `Ableton Push 2 User Port`, `UltraLite-mk4-L MIDI Out`, `NTS-1 digital kit SOUND` |
+| Push 2 | connected and powered on for Phase 1 (USB VID 0x2982, PID 0x1967) |
+
+### Phase 1 MIDI topology (2026-12-01)
+
+Hardware: Push 2, Keybow, Plinky (PlinkySynth MIDI), UltraLite-mk4-L, NTS-1 digital kit.
+Software: Surge XT, Pigments, and Dexed, each selecting its own IAC Driver bus as MIDI input.
+The app sees seven non-Push outputs and two Push ports (excluded from auto-assignment).
+
+### Raspberry Pi target (to be filled before Phase 2)
+
+| Item | Value |
+|---|---|
+| Pi model | TBD (Pi 4 vs Pi 5 still an open choice) |
+| OS / kernel | TBD |
+| Python | TBD (must be 3.11+) |
+| Powered hub topology | TBD |
+| Connected MIDI devices | TBD |
+| Push 2 / USB power arrangement | TBD |
+
+The plan requires these fields before any Phase 2 result is comparable.
+
+## Entry gate
+
+All commands ran on the development host on 2026-11-30 against `26be3bc`.
+
+| Check | Command | Result |
+|---|---|---|
+| Locked environment | `uv sync --locked` | pass (fresh `.venv`, 32 packages) |
+| Tests | `uv run python -m pytest -q` | pass: 226 passed, 1 skipped, 1032 subtests |
+| Lint | `uv run ruff check .` | pass |
+| Dry run | `uv run pushgen --dry-run` | pass: 11 events, 5 note_on |
+| isobar API guard | included in pytest | pass |
+
+## Non-hardware reference benchmark
+
+Command:
+
+```sh
+uv run python -m pushgen.bench --seconds 60 --edit-every 30 \
+  --json acceptance/m14/m14-preflight.json
+```
+
+Result (`m14-preflight.json` holds the full machine-readable report):
+
+| Metric | Value |
+|---|---|
+| Duration / ticks | 60 s / 1800 ticks (30 fps) |
+| Missed owner-loop ticks | 0 |
+| Tick lateness (ms) | mean 2.92, p50 3.39, p95 5.02, p99 5.04, max 5.08 |
+| `refresh()` (ms) | mean 0.30, p95 1.20, p99 1.35, max 2.42 |
+| Render (ms) | mean 1.06, p95 1.25, p99 1.42, max 11.42 |
+| Display dispatch (ms) | mean 0.0003, p99 0.0005, max 0.001 |
+| Frames pushed / dropped | 480 / 0 |
+| Pad / button LED writes | 64 / 57 |
+| MIDI messages | 4492 (2139 note_on, 2097 note_off, 256 CC) |
+| MIDI errors | 0 |
+| Port opens / closes during run | 0 / 0 (8 slots opened before the run) |
+| Hot-plug scans | 31, with no port churn |
+
+This is the comparison baseline for the Raspberry Pi benchmark, not an RPi acceptance result.
+
+## Phase 1: macOS hardware smoke test (in progress)
+
+Push 2 was connected and powered on. The first MIDI listing with the Push attached:
+
+```
+0  Keybow
+1  Ableton Push 2 Live Port
+2  Ableton Push 2 User Port
+3  UltraLite-mk4-L MIDI Out
+4  NTS-1 digital kit SOUND
+```
+
+The app matched only the external ports; both Ableton Push ports were excluded from
+device-slot auto-assignment.
+
+### Manual input run
+
+The user exercised velocity pads, one lower-row button, and encoders (Track 1 and Swing) for
+about 90 s during a live run. Input counts were captured by wrapping `InputRouter`; the app
+profile is `m14-macos-manual.json` and the counts are `m14-macos-inputs.json`.
+
+| Observation | Result |
+|---|---|
+| Pad press / release events | 8 / 8 |
+| Button press / release events | 1 / 1 |
+| Encoder rotation events | 339 |
+| Events drained by the owner loop | 357 |
+| Owner-loop missed ticks | 0 of 2656 |
+| Pad / button LED writes | 46 / 2 |
+| Frames pushed / dropped | 362 / 351 |
+| Render / display dispatch (ms) | mean 1.07 / 14.46, p99 1.79 / 15.22 |
+| MIDI notes | 354 note_on / 353 note_off at stop |
+| Stuck notes at shutdown | none; all-notes-off added 1 note_off + 64 CC |
+| MIDI errors | 0 |
+
+The frame rate is the playhead/diff update cadence (about 8 fps at 120 BPM), not the 30 fps
+owner-loop tick rate. Every tick ran; no display frame was required when nothing changed.
+
+### Hot-plug run
+
+During a 35.7 s run with three external slots assigned, the user unplugged one external MIDI
+device for about 3 s and replugged it. Profile: `m14-macos-hotplug.json`.
+
+| Observation | Result |
+|---|---|
+| Hot-plug scans | 17 |
+| Slot opens / closes during run | 1 / 1 (the disconnected port only) |
+| Assigned / open slots at stop | 3 / 3 |
+| Open / send errors | 0 / 0 |
+| Missed owner-loop ticks | 0 of 1072 |
+| Notes | 143 note_on / 143 note_off, plus all-notes-off |
+
+The slot count and assignment recovered without an app restart, and unchanged ports were not
+closed or reopened.
+
+### Routing run: IAC loopback with all eight devices playing
+
+The default project plays only device 1, so routing for devices 2-8 was never exercised. The
+harness `acceptance/m14/all_devices_run.py` starts a row-0 Euclid clip on every device and then
+runs the production `pushgen.app.main` path (real transport, MIDI manager, engine, and owner
+loop). `acceptance/m14/loopback_monitor.py` listens on the three IAC Driver buses that the
+synths select as input. The monitor was started first with an 80 s window; the app ran 60 s.
+
+```sh
+uv run python acceptance/m14/loopback_monitor.py --seconds 80 \
+  --json acceptance/m14/m14-macos-routing-monitor.json
+uv run python acceptance/m14/all_devices_run.py --seconds 60 \
+  --profile-json acceptance/m14/m14-macos-routing-profile.json
+```
+
+Slot map at run time. Each project device sends on MIDI channel `n` for `Device n`, and binds
+to the slot whose index equals its port.
+
+| Slot | Port | Project device | MIDI channel | Observable by monitor |
+|---|---|---|---|---|
+| 0 | Keybow | Device 1 | 1 | no (hardware) |
+| 1 | PlinkySynth MIDI | Device 2 | 2 | no (hardware) |
+| 2 | IAC Driver Surge | Device 3 | 3 | yes |
+| 3 | IAC Driver Pigments | Device 4 | 4 | yes |
+| 4 | IAC Driver Dexed | Device 5 | 5 | yes |
+| 5 | UltraLite-mk4-L MIDI Out | Device 6 | 6 | no (hardware) |
+| 6 | NTS-1 digital kit SOUND | Device 7 | 7 | no (hardware) |
+| 7 | none | Device 8 | 8 | silent (no port bound) |
+
+The app binds project devices to host ports in enumeration order; the IAC synth buses landed on
+Devices 3-5 because of that order. Ableton Push ports were not bound.
+
+| Check | Result |
+|---|---|
+| App run | 59.75 s, 1793 ticks, 0 missed ticks, 0 frames dropped |
+| Port churn | 0 opens and 0 closes during the run; 29 hot-plug scans; 0 send errors |
+| Sent per bound slot | 239 note_on, 239 note_off, 510 messages on each of slots 0-6 |
+| Received on IAC buses | Surge 239 / 239, Pigments 239 / 239, Dexed 239 / 239 (note_on / note_off), equal to slot sends |
+| Channel exclusivity | each IAC bus carried exactly one channel: Surge 3, Pigments 4, Dexed 5 |
+| Stuck notes | 0 sounding on any IAC bus after shutdown |
+| Onset spacing (expected 250 ms) | min 249.70, p50 249.99, max 250.25 ms |
+| Grid error vs 125 ms grid | p50 0.9, p95 1.5, max 1.6 ms; phase moved from 0 to -1.5 ms across the run |
+| Owner-loop tick lateness (ms) | p50 3.30, p95 5.01, max 5.18 |
+| `refresh()` (ms) | p50 0.01, p95 15.38, max 16.11 (frame ticks include the USB display push) |
+
+Interpretation:
+
+- Routing: each IAC bus received only its own device's channel, and the received counts equal
+  the app's per-slot sends. This verifies the device-to-slot mapping for three ports.
+- Loss and timing are measured on the CoreMIDI loopback with arrival times taken in the monitor's
+  callback. This is software loopback, not a hardware trace.
+- The phase drift of about 1.5 ms over 60 s is roughly 25 ppm of tempo error. It is inaudible here;
+  record it for comparison on the Pi.
+- Audible output from each synth was not checked by pushgen; it depends on the synth's own input
+  selection.
+
+Result files: `m14-macos-routing-profile.json` (app and per-slot counters) and
+`m14-macos-routing-monitor.json` (per-bus arrivals and timing).
+
+### Residual Phase 1 checks
+
+- [x] Pad, button, and encoder events arrive on hardware.
+- [x] BGR565 display frames are pushed over the live Push transport without errors.
+- [x] Push Live/User ports excluded from auto-assignment (rechecked with the IAC buses present).
+- [x] Unplug/replug recovery without restart and without churn on unchanged ports.
+- [x] Per-device routing for the three IAC synth ports (one channel per bus; counts equal sends).
+- [ ] Per-device routing for the four hardware ports (Keybow, PlinkySynth, UltraLite, NTS-1).
+      Slot send counts match, but arrival needs a loopback or monitor on each hardware output.
+- [ ] Eight distinct live outputs. Only seven non-Push ports exist, so Device 8 has no port and
+      stays silent. Add an eighth IAC bus, assign it to Device 8, and re-run
+      `all_devices_run.py` with the monitor.
+- [ ] Eight devices active through a hot-plug interval. Needs the eighth port and a hot-plug
+      event during the run (for example, toggling "Device is online" on one IAC bus in Audio MIDI
+      Setup and watching the slot close and reopen with no churn on the others).
+- [x] Software-loopback timing and loss check on the IAC ports: no loss, no stuck notes, onset
+      spacing and grid error recorded. A hardware-level trace is still absent.
+- [ ] Visual confirmation of colors/labels/tearing on the physical display (frame path was
+      exercised, but appearance was not separately recorded).
+
+## Phase 2 checklist: Raspberry Pi acceptance (pending)
+
+- [ ] Repeat every Phase 1 check on the recorded Pi target, powered hub, and Push 2.
+- [ ] `uv run python -m pushgen.bench --seconds 60 --edit-every 30 \
+      --json acceptance/m14/m14-rpi-bench.json`
+- [ ] `uv run pushgen --profile-json acceptance/m14/m14-rpi-live.json` (Ctrl-C after at least
+      60 s of playback).
+- [ ] Record live app/display frame rate, owner-loop tick lateness, missed ticks, render and
+      Push dispatch durations, note counts, MIDI errors, hot-plug scans, and
+      `midi_ports_during_run` open/close deltas.
+- [ ] Keep eight devices active through a hot-plug interval; confirm no remapping or port
+      churn.
+- [ ] Compare `m14-rpi-bench.json` against `m14-preflight.json`; RPi numbers, not macOS, are
+      the acceptance bar.
+- [ ] If a check fails, fix and repeat the affected phase before M15.
+
+## Acceptance decision
+
+Pending the remaining Phase 1 output, hot-plug, and display checks and Phase 2. M15 must not
+start until this section records PASS with the Pi environment and benchmark artifacts above.

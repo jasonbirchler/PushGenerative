@@ -28,7 +28,7 @@ class TestStartupCleanup(unittest.TestCase):
                 report = json.load(handle)
         for key in ("tick_lateness_ms", "drain_ms", "refresh_ms",
                     "render_ms", "display_push_ms", "frames_pushed",
-                    "frames_dropped", "missed_ticks", "note_on"):
+                    "frames_dropped", "missed_ticks", "note_on", "hotplug_scans"):
             self.assertIn(key, report)
 
     def test_dry_run_exits_cleanly_and_reports_events(self):
