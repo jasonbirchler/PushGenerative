@@ -253,11 +253,12 @@ created with defaults.
 
 Status: entry gate complete on the macOS development host (`26be3bc`); preflight benchmark and
 environment record are in `acceptance/m14/`. Phase 1 has passed input, display-path,
-port-exclusion, hot-plug recovery, and per-device routing with IAC loopback timing/loss checks
-on three software ports. Phase 2 is in progress on a Pi 4: the Pi benchmark and live runs are
-recorded, and D14 moved the display USB write to a worker because it overran the live tick.
-Remaining: re-run the Pi live profile after D14, eight distinct live outputs, hot-plug with
-eight devices active, and a hardware-level timing trace. M14 is not passed.
+port-exclusion, hot-plug recovery, and per-device routing with IAC loopback timing/loss checks.
+Phase 2 is in progress on a Pi 4: the benchmark and post-D14 live run show 0 missed ticks, and
+the display USB write is on a worker (D14). Remaining: eight distinct intended live outputs
+(a four-port VirMIDI run bound two utility ports and ran 32 s, so repeat with the `Midi Through`
+exclusion and a second virtual card), hot-plug with eight intended devices active, USB supply
+rating, and a hardware-level timing trace. M14 is not passed.
 
 **Entry gate (complete before connecting the Push):**
 - `uv sync --locked` succeeds from a clean environment; `tests/test_isobar_api.py` confirms

@@ -27,6 +27,8 @@ _VIRTUAL_PREFIX = "PushGen"
 # Push 2's own MIDI interfaces (Live and User ports on macOS, ALSA/WinMM names elsewhere).
 # Auto-assignment never picks them: the transport owns those ports.
 _PUSH_PORT_MARKER = "Ableton Push"
+# ALSA's kernel loopback port is present on Linux but is not a device.
+_SYSTEM_PORT_MARKERS = ("Midi Through",)
 
 
 def virtual_port_name(slot_index: int) -> str:
@@ -35,6 +37,10 @@ def virtual_port_name(slot_index: int) -> str:
 
 def is_push_port(name: str) -> bool:
     return _PUSH_PORT_MARKER in name
+
+
+def is_system_port(name: str) -> bool:
+    return any(marker in name for marker in _SYSTEM_PORT_MARKERS)
 
 
 class DeviceSlot:
@@ -212,7 +218,10 @@ class MidiOutputManager:
         bound = {slot.name for slot in self.slots if slot.name is not None}
         candidates = [
             name for name in available
-            if name not in bound and not is_push_port(name) and self._matches_preferred(name)
+            if name not in bound
+            and not is_push_port(name)
+            and not is_system_port(name)
+            and self._matches_preferred(name)
         ]
         for slot in self.slots:
             if slot.explicit or slot.name is not None:

@@ -1,10 +1,11 @@
 # M14 hardware and Raspberry Pi acceptance record
 
-Status: **entry gate complete; Phase 1 mostly complete; Phase 2 in progress.** This is not an
-M14 PASS yet. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug recovery,
-and per-device routing with IAC loopback timing and loss checks on the three software synth
-ports. Phase 2 has the Pi benchmark and two live runs recorded; the live runs missed owner
-ticks before the display-worker change and must be re-run. Open items remain listed below.
+Status: **entry gate complete; Phase 1 mostly complete; Phase 2 mostly complete.** This is not
+an M14 PASS yet. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug
+recovery, and per-device routing with IAC loopback timing and loss checks. Phase 2 has the Pi
+benchmark, pre-fix live runs, and a post-D14 live run with 0 missed ticks. An eight-slot virtual
+MIDI run also had 0 missed ticks, but it predates the `Midi Through` exclusion and lasted 32 s,
+so it must be repeated. Remaining items are listed below.
 
 Source of truth: `.kilo/plans/1795909473723-pushgen-feature-plan.md` (M14) and
 `.kilo/plans/architecture.md` section 12.
@@ -38,12 +39,12 @@ The app sees seven non-Push outputs and two Push ports (excluded from auto-assig
 | Item | Value |
 |---|---|
 | Pi model | Raspberry Pi 4 Model B Rev 1.4 |
-| OS / kernel | Debian GNU/Linux 13 (trixie), kernel to confirm (`uname -a` not recorded) |
+| OS / kernel | Debian GNU/Linux 13 (trixie); `6.18.65+rpt-rpi-v8` aarch64, built 2026-11-27 |
 | Python | 3.13.5 |
 | python-rtmidi | 1.5.8 built from source against `libasound2-dev` (no 3.13 wheel) |
-| Powered hub topology | TBD |
+| Powered hub topology | no hub; NTS-1 and Plinky connected directly to the Pi |
 | Connected MIDI devices | Push 2, NTS-1 digital kit, PlinkySynth MIDI |
-| Push 2 / USB power arrangement | TBD |
+| Push 2 / USB power arrangement | Push 2, NTS-1, and Plinky all direct to the Pi (supply rating not recorded) |
 
 The plan requires the hub topology and power arrangement before the Phase 2 result is final.
 
@@ -280,17 +281,75 @@ worker sends, 0 coalesced, 0 errors.
 This changes the concurrency rule: the display USB endpoint is owned by the worker, while all
 other Push calls remain on the owner thread. See decision D14 in `architecture.md`.
 
+### Post-D14 live run (Pi 4)
+
+`m14-rpi-live.json`, 71.2 s with Push 2, NTS-1, and Plinky connected, profile plus live input
+exercised by the user:
+
+| Metric | Result |
+|---|---|
+| Missed ticks | **0 of 2135** |
+| Tick lateness (ms) | mean 0.08, p99 0.16, max 0.59 |
+| `refresh()` (ms) | mean 3.35, p95 14.50, p99 16.25, max 23.04 |
+| Render (ms) | mean 12.09, p95 14.57, p99 16.31, max 19.39 |
+| Owner enqueue `display_push_ms` (ms) | mean 0.066, p99 0.128 |
+| Display worker send (ms) | mean 18.04, p95 19.60, p99 22.33, max 73.81 |
+| Frames queued / worker sent / coalesced | 532 / 533 / 0 |
+| Display worker errors | 0 |
+| Input events / pad / button LED writes | 364 / 267 / 16 |
+| MIDI errors | 0 |
+| Port opens / closes during run | 0 / 0 |
+| Open slots after shutdown | 0 |
+
+The 18 ms USB display write no longer affects the owner tick. This meets the Pi no-dropped-tick
+criterion for the live workload. NTS-1 sent no notes in this run because the default project
+plays only Device 1 (Plinky); the earlier routing run covers both devices.
+
+ALSA's `Midi Through` port is now excluded from auto-assignment, like the Push ports, so a
+default project on Linux does not waste a device slot on the kernel loopback port.
+
+### Eight-slot run with ALSA virtual MIDI
+
+`snd-virmidi` added four `Virtual Raw MIDI` ports. `all_devices_run.py` was run for 32.3 s and
+Plinky was unplugged/replugged during the run. Profile: `m14-rpi-eight.json`.
+
+| Metric | Result |
+|---|---|
+| Bound / open slots | 8 / 8 at stop |
+| Missed ticks | 0 of 969 |
+| Tick lateness (ms) | mean 0.09, p99 0.29, max 4.20 |
+| Render (ms) | mean 10.02, p99 16.56 |
+| Display worker send (ms) | mean 18.28, p99 36.04 |
+| Display worker errors | 0 |
+| MIDI messages / note_on / note_off | 1835 / 920 / 915 |
+| Open / send errors | 0 / 0 |
+| Port opens / closes during run | 2 / 1 |
+| Shutdown | 9 closes, 0 open slots |
+
+Plinky closed and reopened (2 opens / 2 closes) during the hot-plug interval; the other seven
+slots kept their handles, and shutdown released all nine handles opened over the run.
+
+This run **does not yet count as the eight-output acceptance check** for two reasons:
+
+1. It ran code from before the `Midi Through` exclusion: slot 0 was
+   `Midi Through:Midi Through Port-0`, and slot 7 was `RtMidiIn Client:RtMidi input`. Only six
+   slots were intended outputs (Plinky, NTS-1, four VirMIDI).
+2. It lasted 32.3 s; the plan asks for at least 60 s.
+
+After pulling the system-port exclusion, load a second virtual card so there are eight intended
+ports (two hardware + six VirMIDI), then repeat for at least 60 s with a Plinky unplug/replug.
+
 ### Residual Phase 2 checks
 
 - [x] Pi benchmark recorded (`m14-rpi-bench.json`).
 - [x] Live Push input, display path, MIDI output, and hot-plug recorded on the Pi.
 - [x] Plinky and NTS-1 both routed while a hot-plug event occurred.
-- [ ] Re-run the live profile after the display-worker change and confirm 0 missed ticks and
-      `display_worker_errors: 0`.
-- [ ] Record the Pi kernel string, powered-hub topology, and power arrangement.
-- [ ] Eight distinct live outputs. The Pi has two external MIDI devices; this needs six more
-      ports (ALSA virtual ports or more hardware) and is not run.
-- [ ] Eight devices active through a hot-plug interval on the Pi.
+- [x] Post-D14 live re-run: 0 missed ticks and 0 display-worker errors.
+- [x] Pi kernel string and no-hub topology recorded; USB supply rating not recorded.
+- [ ] Eight distinct intended live outputs. Four VirMIDI ports were added, but the run bound
+      two utility ports as well; add a second virtual card and re-run on code with the
+      `Midi Through` exclusion.
+- [ ] Eight intended devices active through a 60 s hot-plug interval on the Pi.
 - [ ] Hardware-level timing trace (the software IAC loopback timing above is macOS only).
 - [ ] Visual confirmation of the Pi display appearance.
 
@@ -298,16 +357,14 @@ other Push calls remain on the owner thread. See decision D14 in `architecture.m
 
 - [x] Repeat the Phase 1 input, display-path, MIDI-output, and hot-plug checks on the Pi.
 - [x] `uv run python -m pushgen.bench --seconds 60 --edit-every 30 --json m14-rpi-bench.json`
-- [ ] Re-run `uv run pushgen --devices NTS-1 Plinky --profile-json m14-rpi-live.json` after
-      pulling the display-worker change; confirm no missed ticks.
-- [ ] Keep eight devices active through a hot-plug interval; confirm no remapping or port
-      churn.
-- [ ] Compare post-fix `m14-rpi-live.json` against `m14-rpi-bench.json`; RPi numbers, not macOS,
-      are the acceptance bar.
+- [x] Re-run the live profile after the display-worker change: 0 missed ticks.
+- [ ] Keep eight intended devices active for 60 s through a hot-plug interval; confirm no
+      remapping or port churn.
+- [x] Compare the post-fix live run against `m14-rpi-bench.json`; both have 0 missed ticks.
 - [ ] If a check fails, fix and repeat the affected phase before M15.
 
 ## Acceptance decision
 
-Pending the post-worker Pi live run, the eight-output/hot-plug checks, the hardware timing
-trace, and display appearance. M15 must not start until this section records PASS with the Pi
-environment and benchmark artifacts above.
+Pending the eight-output/hot-plug check, the USB supply rating, the hardware timing trace, and
+display appearance. M15 must not start until this section records PASS with the Pi environment
+and benchmark artifacts above.
