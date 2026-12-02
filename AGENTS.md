@@ -12,8 +12,13 @@ scope; this file only carries context that document does not.
   isobar engine (production), the diffed BGR565 renderer, 8-port MIDI with hot-plug, all
   views and paging, and the hardware-free benchmark harness (`pushgen/bench.py`).
 - Vector (`sequencers/vector.py`) is still a stub.
-- Pre-M14 hardening is complete (feature plan, "M14 entry gate"). M14 is the hardware and
-  RPi acceptance run. M15 removes `SimpleEngine` after M14 passes (decision D12).
+- Pre-M14 hardening is complete (feature plan, "M14 entry gate"). The M14 entry gate passed on
+  macOS; see `acceptance/m14/README.md` for the environment record, preflight benchmark, and
+  live Push 2 results. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug
+  recovery, and per-device routing with IAC loopback timing/loss checks on three software
+  ports. Remaining: eight distinct live outputs (an eighth port is needed), hot-plug with all
+  eight devices active, and a hardware-level timing trace. M14 Phase 2 (RPi) is pending. M15
+  removes `SimpleEngine` after M14 passes (decision D12).
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - Do not commit unless asked.

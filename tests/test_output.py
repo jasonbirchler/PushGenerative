@@ -86,6 +86,20 @@ class TestManager(unittest.TestCase):
         self.assertEqual(metrics["closes"], 0)
         self.assertEqual(metrics["open_slots"], 2)
 
+    def test_slot_metrics_names_each_slot_with_its_counters(self):
+        patch, _ = fake_mido(["A", "B"])
+        with patch:
+            mgr = MidiOutputManager(count=3)
+            mgr.refresh()
+            mgr.slots[1].send(mock.Mock(type="note_on"))
+            rows = mgr.slot_metrics()
+        self.assertEqual([row["name"] for row in rows], ["A", "B", None])
+        self.assertEqual([row["slot"] for row in rows], [0, 1, 2])
+        self.assertEqual(rows[1]["note_on"], 1)
+        self.assertEqual(rows[1]["messages"], 1)
+        self.assertEqual(rows[0]["messages"], 0)
+        self.assertFalse(rows[2]["present"])
+
     def test_reordered_enumeration_keeps_existing_bindings(self):
         names = ["A", "B"]
         patch, opened = fake_mido(names)

@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import signal
 import statistics
 import time
 from contextlib import ExitStack
@@ -77,6 +78,8 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
     frames_dropped = conductor.frames_dropped
     transport = conductor.transport
     renderer = conductor.renderer
+    hotplug_scans = 0
+    midi_before = manager.metrics() if profile and manager is not None else None
 
     # Wrap only in profile mode; normal engine/UI paths pay no instrumentation cost.
     originals = None
@@ -136,6 +139,8 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
             if manager is not None and now - last_hotplug >= HOTPLUG_INTERVAL_SECONDS:
                 manager.refresh()
                 last_hotplug = now
+                if profile:
+                    hotplug_scans += 1
 
             if dry_run and now - started > 1.2:
                 break
@@ -161,11 +166,39 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
         "frames_per_second": round(totals["frames_pushed"] / duration, 2) if duration else 0.0,
         **totals,
         "frames_dropped": conductor.frames_dropped - frames_dropped,
+        "hotplug_scans": hotplug_scans,
         **{name: _percentiles(values) for name, values in samples.items()},
     }
     if manager is not None:
-        report["midi_ports_at_stop"] = manager.metrics()
+        at_stop = manager.metrics()
+        report["midi_ports_at_stop"] = at_stop
+        if midi_before is not None:
+            report["midi_ports_during_run"] = {
+                key: at_stop[key] - midi_before.get(key, 0)
+                for key in ("opens", "closes", "open_errors", "send_errors",
+                            "messages", "note_on", "note_off", "control_change")
+            }
     return report
+
+
+def _interrupt(signum, frame) -> None:
+    raise KeyboardInterrupt
+
+
+def _write_profile(path: str, engine: str, profile_report, output, manager) -> None:
+    report = dict(profile_report) if profile_report is not None else {}
+    report["loop_report_available"] = profile_report is not None
+    report["engine"] = engine
+    if manager is not None:
+        report["midi_ports_after_shutdown"] = manager.metrics()
+        report["midi_slots_after_shutdown"] = manager.slot_metrics()
+    if isinstance(output, DummyOutputDevice):
+        report["output_events"] = len(output.events)
+        report["note_on"] = sum(event[0] == "note_on" for event in output.events)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+        handle.write("\n")
+    print(f"profile: wrote {path}")
 
 
 def main(argv=None) -> int:
@@ -196,65 +229,61 @@ def main(argv=None) -> int:
     events = make_queue()
     profile_report = None
     manager = None
+    output = None
 
-    # Each resource registers cleanup the moment it exists. ExitStack unwinds transport,
-    # then MIDI manager; conductor.stop runs first in the inner finally block.
-    with ExitStack() as stack:
-        if args.dry_run:
-            output = DummyOutputDevice()
-            transport = NullTransport()
-        else:
-            manager = MidiOutputManager(device_names=args.devices, count=DEVICE_COUNT)
-            stack.callback(manager.close)
-            available = manager.refresh()
-            log.info(
-                "MIDI outputs available: %d (matched %d)",
-                len(available),
-                sum(s.present for s in manager.slots),
-            )
-            output = manager.as_output_device()
-            transport = PushTransport(
-                use_user_midi_port=args.use_user_port, run_simulator=args.simulator
-            )
-        stack.callback(transport.close)
+    # SIGTERM (kill, service stop) takes the same clean-stop path as Ctrl-C: notes are released
+    # and the profile is written. The previous handler is restored on every exit path.
+    previous_sigterm = signal.signal(signal.SIGTERM, _interrupt)
+    try:
+        # Each resource registers cleanup the moment it exists. ExitStack unwinds transport,
+        # then MIDI manager; conductor.stop runs first in the inner finally block.
+        with ExitStack() as stack:
+            if args.dry_run:
+                output = DummyOutputDevice()
+                transport = NullTransport()
+            else:
+                manager = MidiOutputManager(device_names=args.devices, count=DEVICE_COUNT)
+                stack.callback(manager.close)
+                available = manager.refresh()
+                log.info(
+                    "MIDI outputs available: %d (matched %d)",
+                    len(available),
+                    sum(s.present for s in manager.slots),
+                )
+                output = manager.as_output_device()
+                transport = PushTransport(
+                    use_user_midi_port=args.use_user_port, run_simulator=args.simulator
+                )
+            stack.callback(transport.close)
 
-        engine = build_engine(args.engine, state, output, events)
-        conductor = Conductor(state, engine, Renderer(), transport, midi_manager=manager)
-        router = InputRouter(events)
-        transport.on_pad(router.pad_pressed)
-        transport.on_pad_released(router.pad_released)
-        transport.on_button(router.button_pressed)
-        transport.on_button_released(router.button_released)
-        transport.on_encoder(router.encoder_rotated)
+            engine = build_engine(args.engine, state, output, events)
+            conductor = Conductor(state, engine, Renderer(), transport, midi_manager=manager)
+            router = InputRouter(events)
+            transport.on_pad(router.pad_pressed)
+            transport.on_pad_released(router.pad_released)
+            transport.on_button(router.button_pressed)
+            transport.on_button_released(router.button_released)
+            transport.on_encoder(router.encoder_rotated)
 
-        try:
-            engine.load(state)
-            engine.start()
-            conductor.refresh()
-            profile_report = _run_loop(
-                conductor, events, manager, args.dry_run, profile=bool(args.profile_json)
-            )
-        except KeyboardInterrupt:
-            pass
-        finally:
-            conductor.stop()
+            try:
+                engine.load(state)
+                engine.start()
+                conductor.refresh()
+                profile_report = _run_loop(
+                    conductor, events, manager, args.dry_run, profile=bool(args.profile_json)
+                )
+            except KeyboardInterrupt:
+                pass
+            finally:
+                conductor.stop()
+    finally:
+        signal.signal(signal.SIGTERM, previous_sigterm)
+        if args.profile_json:
+            _write_profile(args.profile_json, args.engine, profile_report, output, manager)
 
     if args.dry_run and isinstance(output, DummyOutputDevice):
         ons = sum(1 for event in output.events if event[0] == "note_on")
         print(f"dry-run: {len(output.events)} events, {ons} note_on")
-
-    if args.profile_json:
-        profile_report = profile_report or {}
-        profile_report["engine"] = args.engine
-        if manager is not None:
-            profile_report["midi_ports_after_shutdown"] = manager.metrics()
-        if isinstance(output, DummyOutputDevice):
-            profile_report["output_events"] = len(output.events)
-            profile_report["note_on"] = sum(event[0] == "note_on" for event in output.events)
-        with open(args.profile_json, "w", encoding="utf-8") as handle:
-            json.dump(profile_report, handle, indent=2)
-            handle.write("\n")
-        print(f"profile: wrote {args.profile_json}")
     return 0
 
 

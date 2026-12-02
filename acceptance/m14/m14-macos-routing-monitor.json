@@ -1,0 +1,88 @@
+{
+  "grid_step_ms": 125.0,
+  "grid_anchor_is_first_onset": true,
+  "ports": {
+    "IAC Driver Surge": {
+      "messages": 510,
+      "note_on": 239,
+      "note_off": 239,
+      "control_change": 32,
+      "midi_channels": [
+        3
+      ],
+      "notes_left_sounding": 0,
+      "cleared_by_all_notes_off": 0,
+      "onset_interval_ms": {
+        "n": 238,
+        "min": 249.738,
+        "p50": 249.989,
+        "p95": 250.104,
+        "max": 250.252
+      },
+      "grid_error_ms_abs": {
+        "n": 239,
+        "min": 0.0,
+        "p50": 0.921,
+        "p95": 1.515,
+        "max": 1.605
+      },
+      "grid_error_ms_first": 0.0,
+      "grid_error_ms_last": -1.56
+    },
+    "IAC Driver Pigments": {
+      "messages": 510,
+      "note_on": 239,
+      "note_off": 239,
+      "control_change": 32,
+      "midi_channels": [
+        4
+      ],
+      "notes_left_sounding": 0,
+      "cleared_by_all_notes_off": 0,
+      "onset_interval_ms": {
+        "n": 238,
+        "min": 249.711,
+        "p50": 249.992,
+        "p95": 250.102,
+        "max": 250.252
+      },
+      "grid_error_ms_abs": {
+        "n": 239,
+        "min": 0.016,
+        "p50": 0.903,
+        "p95": 1.491,
+        "max": 1.587
+      },
+      "grid_error_ms_first": 0.042,
+      "grid_error_ms_last": -1.544
+    },
+    "IAC Driver Dexed": {
+      "messages": 510,
+      "note_on": 239,
+      "note_off": 239,
+      "control_change": 32,
+      "midi_channels": [
+        5
+      ],
+      "notes_left_sounding": 0,
+      "cleared_by_all_notes_off": 0,
+      "onset_interval_ms": {
+        "n": 238,
+        "min": 249.704,
+        "p50": 249.995,
+        "p95": 250.135,
+        "max": 250.245
+      },
+      "grid_error_ms_abs": {
+        "n": 239,
+        "min": 0.006,
+        "p50": 0.858,
+        "p95": 1.468,
+        "max": 1.578
+      },
+      "grid_error_ms_first": 0.056,
+      "grid_error_ms_last": -1.535
+    }
+  },
+  "monitor_seconds": 80.0
+}

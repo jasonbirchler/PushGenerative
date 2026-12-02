@@ -269,6 +269,14 @@ class MidiOutputManager:
         metrics["available_ports"] = len(self.available)
         return metrics
 
+    def slot_metrics(self) -> list[dict]:
+        """Per-slot port name and counters, so each loopback port can be matched to its slot."""
+        return [
+            {"slot": slot.index, "name": slot.name, "virtual": slot.virtual,
+             "present": slot.present, **slot.metrics()}
+            for slot in self.slots
+        ]
+
     def as_output_device(self) -> FanoutOutputDevice:
         return FanoutOutputDevice(self)
 

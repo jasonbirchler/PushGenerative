@@ -1,6 +1,8 @@
 """App startup/shutdown: every resource is released even when a later step fails."""
 
 import json
+import os
+import signal
 import tempfile
 import unittest
 from unittest import mock
@@ -28,13 +30,49 @@ class TestStartupCleanup(unittest.TestCase):
                 report = json.load(handle)
         for key in ("tick_lateness_ms", "drain_ms", "refresh_ms",
                     "render_ms", "display_push_ms", "frames_pushed",
-                    "frames_dropped", "missed_ticks", "note_on"):
+                    "frames_dropped", "missed_ticks", "note_on", "hotplug_scans"):
             self.assertIn(key, report)
 
     def test_dry_run_exits_cleanly_and_reports_events(self):
         with mock.patch("builtins.print") as printed:
             self.assertEqual(app.main(["--dry-run"]), 0)
         self.assertTrue(any("dry-run:" in str(c.args[0]) for c in printed.call_args_list))
+
+    def test_profile_is_written_when_owner_loop_is_interrupted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = f"{directory}/profile.json"
+            with mock.patch.object(app, "_run_loop", side_effect=KeyboardInterrupt):
+                self.assertEqual(app.main(["--dry-run", "--profile-json", path]), 0)
+            with open(path, encoding="utf-8") as handle:
+                report = json.load(handle)
+        self.assertFalse(report["loop_report_available"])
+        self.assertEqual(report["engine"], "isobar")
+
+    def test_profile_is_written_when_shutdown_is_interrupted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = f"{directory}/profile.json"
+            with mock.patch.object(app.Conductor, "stop", side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    app.main(["--dry-run", "--profile-json", path])
+            with open(path, encoding="utf-8") as handle:
+                report = json.load(handle)
+        self.assertEqual(report["engine"], "isobar")
+
+    def test_sigterm_takes_clean_stop_path_and_restores_handler(self):
+        previous = signal.getsignal(signal.SIGTERM)
+
+        def terminate_during_loop(*args, **kwargs):
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = f"{directory}/profile.json"
+            with mock.patch.object(app, "_run_loop", side_effect=terminate_during_loop):
+                self.assertEqual(app.main(["--dry-run", "--profile-json", path]), 0)
+            with open(path, encoding="utf-8") as handle:
+                report = json.load(handle)
+        self.assertFalse(report["loop_report_available"])
+        self.assertEqual(signal.getsignal(signal.SIGTERM), previous)
+
 
 
 if __name__ == "__main__":
