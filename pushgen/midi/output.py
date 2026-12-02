@@ -253,8 +253,14 @@ class MidiOutputManager:
                 _send_all_notes_off(slot)
 
     def close(self) -> None:
+        failure: BaseException | None = None
         for slot in self.slots:
-            slot.close()
+            try:
+                slot.close()
+            except BaseException as exc:  # release every port even if one close fails
+                failure = failure or exc
+        if failure is not None:
+            raise failure
 
     def metrics(self) -> dict[str, int]:
         """Snapshot port lifecycle and send counters for M14 profiling."""
