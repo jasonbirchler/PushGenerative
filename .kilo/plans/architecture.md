@@ -288,6 +288,7 @@ maturity, architecture, and timing tooling.
 | D11 | Clip launch/stop (M1 gate, PASS) | **Named isobar track + `schedule(name=, replace=True, quantize=N)`; stop = quantized update to a rest pattern** / stop-clear-restart / own scheduler | **Named quantized updates** (`pushgen/engine/isobar_clock.py`, `tests/test_isobar_clock_spike.py`) |
 | D12 | Legacy `SimpleEngine` lifecycle | **Retain, deprecated, through M14; remove after a passing hardware/RPi acceptance run** / keep indefinitely / remove before M14 | **M15 removes engine and CLI option after the M14 gate. It is not used as the production engine or benchmark baseline; keep `EngineAdapter` as the seam.** |
 | D13 | Dependency source of truth | **`pyproject.toml` + `uv.lock`** / hand-maintained `requirements.txt` / unconstrained installs | **Pin PyPI `isobar==0.2.1` and Pillow 13.0.0; lock with uv; export `requirements.txt`; CI uses `uv sync --locked`; guard isobar's source/API.** |
+| D14 | Push display dispatch (M14 RPi timing) | **Owner-thread USB write** / single-slot display worker / partial-frame protocol | **The display USB write runs on one worker thread with latest-frame coalescing (`DisplayPump` in `pushgen/transport.py`). Pads, buttons, encoders, and state remain owner-thread only. Chosen because the Pi 4 USB write costs ~17 ms and overran the 33 ms tick; render alone fits.** |
 ## 11. Settled scope and remaining hardware choice
 
 - D1/D2 are settled: isobar (MIT) is the production engine; reconsider only if higher-level
@@ -312,9 +313,11 @@ maturity, architecture, and timing tooling.
 - **Timing**: `pushgen.bench` records owner-loop tick lateness, missed ticks, refresh/render/
   display dispatch, LED and MIDI counts, and port churn on a synthetic 8-device project.
   `pushgen --profile-json PATH` buffers the same owner-loop timings and live MIDI counters for
-  hardware runs. An external MIDI loopback/monitor is still required to measure scheduled
-  event timing; app tick lateness is not a MIDI-clock trace. Target low jitter (~1 ms); display
-  stalls must never drop engine ticks.
+  hardware runs; after D14 it also records the display worker's send time, sent/coalesced
+  frames, and errors, while `display_push_ms` is the owner-thread enqueue. An external MIDI
+  loopback/monitor is still required to measure scheduled event timing; app tick lateness is
+  not a MIDI-clock trace. Target low jitter (~1 ms); display stalls must never drop engine
+  ticks.
 - **On hardware (macOS)**: confirm pad/button/encoder events, BGR565 frame rate, and
   8-device output on the real Push 2.
 - **On target (RPi)**: repeat the hardware checks on the Raspberry Pi; measure frame rate,
