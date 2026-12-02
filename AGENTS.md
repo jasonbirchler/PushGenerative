@@ -16,9 +16,11 @@ scope; this file only carries context that document does not.
   macOS; see `acceptance/m14/README.md` for the environment record, preflight benchmark, and
   live Push 2 results. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug
   recovery, and per-device routing with IAC loopback timing/loss checks on three software
-  ports. Remaining: eight distinct live outputs (an eighth port is needed), hot-plug with all
-  eight devices active, and a hardware-level timing trace. M14 Phase 2 (RPi) is pending. M15
-  removes `SimpleEngine` after M14 passes (decision D12).
+  ports. Phase 2 is in progress on a Pi 4: the benchmark and live runs are recorded, and D14
+  moved the display USB write to a worker because it overran the live tick. Remaining: a
+  post-D14 Pi live re-run, eight distinct live outputs, hot-plug with all eight devices
+  active, and a hardware-level timing trace. M15 removes `SimpleEngine` after M14 passes
+  (decision D12).
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - Do not commit unless asked.
@@ -79,6 +81,9 @@ tests/                      per-area test files; equivalence tests pin optimised
 
 - Push callbacks arrive on push2-python's rtmidi thread; engine steps arrive on the engine
   thread. Both may only `queue.put(...)`. Never mutate state, never call `push.*` there.
+- The Push display USB write runs on the `DisplayPump` worker in `transport.py` (D14). The
+  owner thread only enqueues the latest frame; frames may coalesce. Pads, buttons, encoders,
+  LED writes, and all state remain owner-thread only.
 - `Conductor.drain()` / `refresh()` / `stop()` run on the main (owner) thread only.
 - `refresh()` has three dirty levels. `_pads_dirty` updates pad LEDs only when pad colours can
   change, `_buttons_dirty` updates button LEDs only when button state can change, and

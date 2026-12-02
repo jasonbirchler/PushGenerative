@@ -1,10 +1,10 @@
 # M14 hardware and Raspberry Pi acceptance record
 
-Status: **entry gate complete; Phase 1 mostly complete; Phase 2 pending.** This is not an M14
-PASS yet. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug recovery, and
-per-device routing with IAC loopback timing and loss checks on the three software synth ports.
-Open Phase 1 items: eight distinct live outputs (needs an eighth port), hot-plug with all eight
-devices active, and a hardware-level timing trace. Phase 2 (RPi) has not started.
+Status: **entry gate complete; Phase 1 mostly complete; Phase 2 in progress.** This is not an
+M14 PASS yet. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug recovery,
+and per-device routing with IAC loopback timing and loss checks on the three software synth
+ports. Phase 2 has the Pi benchmark and two live runs recorded; the live runs missed owner
+ticks before the display-worker change and must be re-run. Open items remain listed below.
 
 Source of truth: `.kilo/plans/1795909473723-pushgen-feature-plan.md` (M14) and
 `.kilo/plans/architecture.md` section 12.
@@ -33,18 +33,19 @@ Hardware: Push 2, Keybow, Plinky (PlinkySynth MIDI), UltraLite-mk4-L, NTS-1 digi
 Software: Surge XT, Pigments, and Dexed, each selecting its own IAC Driver bus as MIDI input.
 The app sees seven non-Push outputs and two Push ports (excluded from auto-assignment).
 
-### Raspberry Pi target (to be filled before Phase 2)
+### Raspberry Pi target
 
 | Item | Value |
 |---|---|
-| Pi model | TBD (Pi 4 vs Pi 5 still an open choice) |
-| OS / kernel | TBD |
-| Python | TBD (must be 3.11+) |
+| Pi model | Raspberry Pi 4 Model B Rev 1.4 |
+| OS / kernel | Debian GNU/Linux 13 (trixie), kernel to confirm (`uname -a` not recorded) |
+| Python | 3.13.5 |
+| python-rtmidi | 1.5.8 built from source against `libasound2-dev` (no 3.13 wheel) |
 | Powered hub topology | TBD |
-| Connected MIDI devices | TBD |
+| Connected MIDI devices | Push 2, NTS-1 digital kit, PlinkySynth MIDI |
 | Push 2 / USB power arrangement | TBD |
 
-The plan requires these fields before any Phase 2 result is comparable.
+The plan requires the hub topology and power arrangement before the Phase 2 result is final.
 
 ## Entry gate
 
@@ -220,23 +221,93 @@ Result files: `m14-macos-routing-profile.json` (app and per-slot counters) and
 - [ ] Visual confirmation of colors/labels/tearing on the physical display (frame path was
       exercised, but appearance was not separately recorded).
 
-## Phase 2 checklist: Raspberry Pi acceptance (pending)
+## Phase 2: Raspberry Pi acceptance (in progress)
 
-- [ ] Repeat every Phase 1 check on the recorded Pi target, powered hub, and Push 2.
-- [ ] `uv run python -m pushgen.bench --seconds 60 --edit-every 30 \
-      --json acceptance/m14/m14-rpi-bench.json`
-- [ ] `uv run pushgen --profile-json acceptance/m14/m14-rpi-live.json` (Ctrl-C after at least
-      60 s of playback).
-- [ ] Record live app/display frame rate, owner-loop tick lateness, missed ticks, render and
-      Push dispatch durations, note counts, MIDI errors, hot-plug scans, and
-      `midi_ports_during_run` open/close deltas.
+### Pi benchmark (hardware-free)
+
+`m14-rpi-bench.json`, 60 s on the Pi 4 with the real isobar engine, renderer, and fake mido
+ports:
+
+| Metric | Pi 4 | macOS preflight |
+|---|---|---|
+| Missed ticks | 0 of 1800 | 0 of 1800 |
+| Tick lateness (ms) | mean 0.13, p99 0.86, max 1.35 | mean 2.92, p95 5.02 |
+| `refresh()` (ms) | mean 3.52, p95 13.27, p99 14.09 | mean 0.30, p95 1.20 |
+| Render (ms) | mean 11.44, p95 13.51, p99 14.68, max 83.94 | mean 1.06, p95 1.25 |
+| Display dispatch (ms) | mean 0.002 (null transport) | mean 0.0003 (null transport) |
+| Frames pushed | 539 | 480 |
+| MIDI messages / errors | 4470 / 0 | 4492 / 0 |
+| Port opens / closes during run | 0 / 0 | 0 / 0 |
+
+The Pi render is about 11x the macOS render, but it still fits the 33 ms tick with no misses
+when the display is a no-op. The live overrun is therefore the Push USB display write.
+
+### Live runs before the display-worker change
+
+Two live runs on the Pi with Push 2, NTS-1, and Plinky:
+
+| Metric | `m14-rpi-live.json` (57.1 s) | `m14-rpi-routing.json` (45.4 s) |
+|---|---|---|
+| Missed ticks | 49 of 1711 | 53 of 1353 |
+| Tick lateness (ms) | mean 0.08, p99 0.17, max 3.57 | mean 0.11, p99 0.67, max 5.13 |
+| Render (ms) | mean 9.72, p95 13.76, p99 14.95 | mean 10.01, p95 15.56, p99 23.23 |
+| Display push (ms) | mean 17.50, p95 20.17, p99 21.06 | mean 16.62, p95 19.66, p99 28.96 |
+| `refresh()` (ms) | mean 7.66, p95 32.25, max 44.16 | mean 7.81, p95 32.05, max 56.31 |
+| Frames pushed / dropped | 454 / 54 | 389 / 5 |
+| MIDI send errors | 0 | 0 |
+| Hot-plug | Plinky close + reopen, recovered | Plinky close + reopen, recovered |
+
+The first run also left the Plinky port open after shutdown (`open_slots: 1`). `close()` now
+releases every slot even when one close fails; the routing run confirms `open_slots: 0`.
+
+The routing run had both hardware devices playing. Plinky (slot 0) sent 142 note_on / 141
+note_off and NTS-1 (slot 1) sent 168 note_on / 161 note_off, with no send errors. This
+exercises per-device routing on both hardware ports, but arrival was not monitored.
+
+### Display worker change
+
+A live Push frame costs about 27 ms on the Pi (render plus USB display write) against a 33 ms
+tick. The display USB write now runs on a single-slot worker thread (`DisplayPump` in
+`pushgen/transport.py`) while pads, buttons, encoders, and state stay on the owner thread. The
+worker keeps only the newest frame, so a slow send coalesces frames instead of building a
+backlog. The owner thread's `display` call now only enqueues.
+
+Profile additions: `display_worker_ms`, `display_worker_sent`, `display_worker_coalesced`,
+`display_worker_errors`. `display_push_ms` now measures the owner-thread enqueue, not the USB
+write. A short macOS live run after the change reported 0 missed ticks, 129 enqueues, 130
+worker sends, 0 coalesced, 0 errors.
+
+This changes the concurrency rule: the display USB endpoint is owned by the worker, while all
+other Push calls remain on the owner thread. See decision D14 in `architecture.md`.
+
+### Residual Phase 2 checks
+
+- [x] Pi benchmark recorded (`m14-rpi-bench.json`).
+- [x] Live Push input, display path, MIDI output, and hot-plug recorded on the Pi.
+- [x] Plinky and NTS-1 both routed while a hot-plug event occurred.
+- [ ] Re-run the live profile after the display-worker change and confirm 0 missed ticks and
+      `display_worker_errors: 0`.
+- [ ] Record the Pi kernel string, powered-hub topology, and power arrangement.
+- [ ] Eight distinct live outputs. The Pi has two external MIDI devices; this needs six more
+      ports (ALSA virtual ports or more hardware) and is not run.
+- [ ] Eight devices active through a hot-plug interval on the Pi.
+- [ ] Hardware-level timing trace (the software IAC loopback timing above is macOS only).
+- [ ] Visual confirmation of the Pi display appearance.
+
+## Phase 2 checklist: Raspberry Pi acceptance (in progress)
+
+- [x] Repeat the Phase 1 input, display-path, MIDI-output, and hot-plug checks on the Pi.
+- [x] `uv run python -m pushgen.bench --seconds 60 --edit-every 30 --json m14-rpi-bench.json`
+- [ ] Re-run `uv run pushgen --devices NTS-1 Plinky --profile-json m14-rpi-live.json` after
+      pulling the display-worker change; confirm no missed ticks.
 - [ ] Keep eight devices active through a hot-plug interval; confirm no remapping or port
       churn.
-- [ ] Compare `m14-rpi-bench.json` against `m14-preflight.json`; RPi numbers, not macOS, are
-      the acceptance bar.
+- [ ] Compare post-fix `m14-rpi-live.json` against `m14-rpi-bench.json`; RPi numbers, not macOS,
+      are the acceptance bar.
 - [ ] If a check fails, fix and repeat the affected phase before M15.
 
 ## Acceptance decision
 
-Pending the remaining Phase 1 output, hot-plug, and display checks and Phase 2. M15 must not
-start until this section records PASS with the Pi environment and benchmark artifacts above.
+Pending the post-worker Pi live run, the eight-output/hot-plug checks, the hardware timing
+trace, and display appearance. M15 must not start until this section records PASS with the Pi
+environment and benchmark artifacts above.

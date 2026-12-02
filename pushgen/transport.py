@@ -10,11 +10,82 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
+import time
 from collections.abc import Callable
 
 from .config import LOCAL_PUSH2_PATH, to_push_color
 
 log = logging.getLogger(__name__)
+
+
+class DisplayPump:
+    """Single-slot display sender: the owner thread queues the latest frame, one worker sends it.
+
+    The Push 2 USB frame write costs about 17 ms on a Pi 4, which would overrun the owner tick
+    when it shares the tick with rendering. Only the newest frame is kept, so a slow send
+    coalesces intermediate frames instead of building a backlog. Frames passed to ``put`` must
+    not be mutated afterwards; the renderer returns a fresh array per frame.
+    """
+
+    def __init__(self, send: Callable, name: str = "pushgen-display") -> None:
+        self._send = send
+        self._condition = threading.Condition()
+        self._frame = None
+        self._pending = False
+        self._closed = False
+        self._sent = 0
+        self._coalesced = 0
+        self._errors = 0
+        self._send_ms: list[float] = []
+        self._thread = threading.Thread(target=self._run, name=name, daemon=True)
+        self._thread.start()
+
+    def put(self, frame) -> None:
+        with self._condition:
+            if self._closed:
+                return
+            if self._pending:
+                self._coalesced += 1
+            self._frame = frame
+            self._pending = True
+            self._condition.notify()
+
+    def _run(self) -> None:
+        while True:
+            with self._condition:
+                while not self._closed and not self._pending:
+                    self._condition.wait()
+                if self._closed:
+                    return
+                frame = self._frame
+                self._frame = None
+                self._pending = False
+            started = time.perf_counter()
+            try:
+                self._send(frame)
+            except Exception as exc:  # a display failure must not kill the worker
+                self._errors += 1
+                log.warning("display push failed: %s", exc)
+            finally:
+                with self._condition:
+                    self._send_ms.append((time.perf_counter() - started) * 1000.0)
+                    self._sent += 1
+
+    def metrics(self) -> dict:
+        with self._condition:
+            return {
+                "sent": self._sent,
+                "coalesced": self._coalesced,
+                "errors": self._errors,
+                "send_ms": list(self._send_ms),
+            }
+
+    def close(self, timeout: float = 2.0) -> None:
+        with self._condition:
+            self._closed = True
+            self._condition.notify()
+        self._thread.join(timeout)
 
 
 class _Callbacks:
@@ -80,6 +151,7 @@ class PushTransport(_Callbacks):
             self.push.configure_midi_out()
         except push2_python.Push2MIDIeviceNotFound:
             log.debug("Push 2 MIDI output is unavailable during startup")
+        self._display_pump = DisplayPump(self._send_display)
         self._register(push2_python)
 
     def _register(self, p2p) -> None:
@@ -118,11 +190,18 @@ class PushTransport(_Callbacks):
         self.push.pads.set_all_pads_to_black()
 
     def display(self, frame) -> None:
+        self._display_pump.put(frame)
+
+    def _send_display(self, frame) -> None:
         self.push.display.display_frame(
             frame, input_format=self._p2p.constants.FRAME_FORMAT_BGR565
         )
 
+    def display_metrics(self) -> dict:
+        return self._display_pump.metrics()
+
     def close(self) -> None:
+        self._display_pump.close()
         try:
             self.push.stop_active_sensing_thread()
         except Exception:

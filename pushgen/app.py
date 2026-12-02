@@ -178,6 +178,13 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
                 for key in ("opens", "closes", "open_errors", "send_errors",
                             "messages", "note_on", "note_off", "control_change")
             }
+    display_metrics = getattr(transport, "display_metrics", None)
+    if callable(display_metrics):
+        metrics = display_metrics()
+        report["display_worker_ms"] = _percentiles(metrics.get("send_ms", []))
+        report["display_worker_sent"] = metrics.get("sent", 0)
+        report["display_worker_coalesced"] = metrics.get("coalesced", 0)
+        report["display_worker_errors"] = metrics.get("errors", 0)
     return report
 
 
