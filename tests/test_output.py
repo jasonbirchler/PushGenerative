@@ -86,6 +86,16 @@ class TestManager(unittest.TestCase):
         self.assertEqual(metrics["closes"], 0)
         self.assertEqual(metrics["open_slots"], 2)
 
+    def test_close_releases_every_slot_even_if_one_fails(self):
+        patch, _ = fake_mido(["A", "B"])
+        with patch:
+            mgr = MidiOutputManager(count=2)
+            mgr.refresh()
+            with mock.patch.object(mgr.slots[0], "close", side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    mgr.close()
+            self.assertFalse(mgr.slots[1].present)
+
     def test_slot_metrics_names_each_slot_with_its_counters(self):
         patch, _ = fake_mido(["A", "B"])
         with patch:
