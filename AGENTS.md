@@ -16,11 +16,10 @@ scope; this file only carries context that document does not.
   macOS; see `acceptance/m14/README.md` for the environment record, preflight benchmark, and
   live Push 2 results. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug
   recovery, and per-device routing with IAC loopback timing/loss checks on three software
-  ports. Phase 2 is in progress on a Pi 4: the benchmark and live runs are recorded, and D14
-  moved the display USB write to a worker because it overran the live tick. Remaining: a
-  post-D14 Pi live re-run, eight distinct live outputs, hot-plug with all eight devices
-  active, and a hardware-level timing trace. M15 removes `SimpleEngine` after M14 passes
-  (decision D12).
+  ports. Phase 2 is mostly complete on a Pi 4: the benchmark and post-D14 live run show 0
+  missed ticks, with the display USB write on a worker (D14). Remaining: eight distinct
+  intended live outputs and an eight-device hot-plug run on the Pi, USB supply rating, and a
+  hardware-level timing trace. M15 removes `SimpleEngine` after M14 passes (decision D12).
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - Do not commit unless asked.

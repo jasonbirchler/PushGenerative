@@ -159,6 +159,15 @@ class TestManager(unittest.TestCase):
             mgr.refresh()
         self.assertEqual(sorted(opened), ["Synth"])
 
+    def test_alsa_midi_through_is_never_auto_assigned(self):
+        patch, opened = fake_mido(
+            ["Midi Through:Midi Through Port-0 14:0", "NTS-1 digital kit:NTS-1 SOUND 32:0"]
+        )
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+        self.assertEqual(list(opened), ["NTS-1 digital kit:NTS-1 SOUND 32:0"])
+
     def test_explicit_push_assignment_is_still_honoured(self):
         patch, opened = fake_mido(["Ableton Push 2 Live Port", "Synth"])
         with patch:
