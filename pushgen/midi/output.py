@@ -27,8 +27,9 @@ _VIRTUAL_PREFIX = "PushGen"
 # Push 2's own MIDI interfaces (Live and User ports on macOS, ALSA/WinMM names elsewhere).
 # Auto-assignment never picks them: the transport owns those ports.
 _PUSH_PORT_MARKER = "Ableton Push"
-# ALSA's kernel loopback port is present on Linux but is not a device.
-_SYSTEM_PORT_MARKERS = ("Midi Through",)
+# ALSA's kernel loopback port is present on Linux but is not a device. RtMidi client ports are
+# transient application endpoints and must not consume a device slot.
+_SYSTEM_PORT_MARKERS = ("Midi Through", "RtMidiIn Client")
 
 
 def virtual_port_name(slot_index: int) -> str:

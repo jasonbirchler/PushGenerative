@@ -185,6 +185,8 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
         report["display_worker_sent"] = metrics.get("sent", 0)
         report["display_worker_coalesced"] = metrics.get("coalesced", 0)
         report["display_worker_errors"] = metrics.get("errors", 0)
+        report["display_worker_endpoint_drops"] = metrics.get("endpoint_drops", 0)
+        report["display_worker_endpoint_reconnects"] = metrics.get("endpoint_reconnects", 0)
     return report
 
 

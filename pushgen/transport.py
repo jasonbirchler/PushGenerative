@@ -151,6 +151,8 @@ class PushTransport(_Callbacks):
             self.push.configure_midi_out()
         except push2_python.Push2MIDIeviceNotFound:
             log.debug("Push 2 MIDI output is unavailable during startup")
+        self._display_endpoint_drops = 0
+        self._display_endpoint_reconnects = 0
         self._display_pump = DisplayPump(self._send_display)
         self._register(push2_python)
 
@@ -193,12 +195,22 @@ class PushTransport(_Callbacks):
         self._display_pump.put(frame)
 
     def _send_display(self, frame) -> None:
-        self.push.display.display_frame(
-            frame, input_format=self._p2p.constants.FRAME_FORMAT_BGR565
-        )
+        display = self.push.display
+        was_up = display.usb_endpoint is not None
+        display.display_frame(frame, input_format=self._p2p.constants.FRAME_FORMAT_BGR565)
+        is_up = display.usb_endpoint is not None
+        if was_up and not is_up:
+            self._display_endpoint_drops += 1
+            log.warning("Push display USB endpoint dropped; will reconnect")
+        elif not was_up and is_up:
+            self._display_endpoint_reconnects += 1
+            log.info("Push display USB endpoint reconnected")
 
     def display_metrics(self) -> dict:
-        return self._display_pump.metrics()
+        metrics = self._display_pump.metrics()
+        metrics["endpoint_drops"] = self._display_endpoint_drops
+        metrics["endpoint_reconnects"] = self._display_endpoint_reconnects
+        return metrics
 
     def close(self) -> None:
         self._display_pump.close()
