@@ -751,6 +751,22 @@ wheels = [
 ]
 
 [[package]]
+name = "push2-python"
+version = "0.6"
+source = { git = "https://github.com/ffont/push2-python#ae91501788469f2c54aa95ed12f37f83505d73f8" }
+dependencies = [
+    { name = "eventlet" },
+    { name = "flask" },
+    { name = "flask-socketio" },
+    { name = "mido" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pillow" },
+    { name = "python-rtmidi" },
+    { name = "pyusb" },
+]
+
+[[package]]
 name = "pushgen"
 version = "0.1.0"
 source = { editable = "." }
@@ -763,6 +779,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow" },
+    { name = "push2-python" },
     { name = "python-rtmidi" },
     { name = "pyusb" },
 ]
@@ -782,6 +799,7 @@ requires-dist = [
     { name = "mido" },
     { name = "numpy" },
     { name = "pillow", specifier = "==13.0.0" },
+    { name = "push2-python", git = "https://github.com/ffont/push2-python" },
     { name = "python-rtmidi" },
     { name = "pyusb" },
 ]
