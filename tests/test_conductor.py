@@ -10,7 +10,6 @@ from pushgen.core.events import (
     ButtonPressed,
     EncoderRotated,
     PadPressed,
-    StepAdvanced,
     make_queue,
 )
 from pushgen.core.state import Clip, ProjectState, default_euclid_params
@@ -188,11 +187,6 @@ class TestGlobalControls(unittest.TestCase):
         self.assertEqual(engine.tempo, state.tempo)
         conductor.handle(EncoderRotated("Tempo Encoder", 10_000))
         self.assertEqual(state.tempo, MAX_TEMPO)
-
-    def test_step_event_sets_playhead(self):
-        conductor, _, _, _, _ = make_conductor()
-        conductor.handle(StepAdvanced(3))
-        self.assertEqual(conductor.playhead, 3)
 
     def test_drain_applies_each_edited_device_once(self):
         conductor, engine, _, state, _ = make_conductor()

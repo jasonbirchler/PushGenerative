@@ -1,5 +1,6 @@
 """M6 acceptance: Turing machine reproducibility, lock, scale lock, and wiring."""
 
+import random
 import unittest
 
 from fakes import RecordingEngine
@@ -17,7 +18,6 @@ from pushgen.core.conductor import Conductor
 from pushgen.core.events import EncoderRotated, PadPressed
 from pushgen.core.scale import scale_pitch_classes
 from pushgen.core.state import Clip, Device, ProjectState
-from pushgen.engine.simple_engine import SimpleEngine
 from pushgen.sequencers import get_sequencer
 from pushgen.sequencers.turing import (
     probability,
@@ -174,31 +174,18 @@ class TestNoteView(unittest.TestCase):
 
 
 class TestEngineEmission(unittest.TestCase):
-    def test_simple_engine_plays_turing_notes(self):
+    def test_turing_sequencer_plays_turing_notes(self):
         state = ProjectState.default()
         device = state.devices[0]
         device.channel = 4
         device.clips = [turing_clip({"seed": 0, "length": NUM_STEPS})]
         device.active_row = 0
 
-        class Out:
-            def __init__(self):
-                self.events = []
-
-            def note_on(self, note, velocity, channel):
-                self.events.append((note, channel))
-
-            def note_off(self, note, channel):
-                pass
-
-        from pushgen.core.events import make_queue
-
-        engine = SimpleEngine(state, Out(), seed=0, events=make_queue())
-        engine._emit(0, 0.0)
-        self.assertEqual(len(engine.output.events), 1)
-        note, channel = engine.output.events[0]
-        self.assertEqual(channel, 4)
-        self.assertIn(note % 12, scale_pitch_classes(state.root, state.scale))
+        notes = SEQ.notes(device.clips[0], 0, device, state, random.Random(0))
+        self.assertEqual(len(notes), 1)
+        note = notes[0]
+        self.assertEqual(note.channel, 4)
+        self.assertIn(note.note % 12, scale_pitch_classes(state.root, state.scale))
 
 
 if __name__ == "__main__":

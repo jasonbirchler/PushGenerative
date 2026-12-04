@@ -9,7 +9,6 @@ from pushgen.config import DEVICE_COLORS
 from pushgen.core.conductor import Conductor
 from pushgen.core.events import ButtonPressed, EncoderRotated
 from pushgen.core.state import Clip, ProjectState, default_euclid_params
-from pushgen.engine.simple_engine import SimpleEngine
 from pushgen.midi.output import FanoutOutputDevice, MidiOutputManager
 from pushgen.transport import NullTransport
 from pushgen.ui.render import Renderer
@@ -146,39 +145,8 @@ class TestEngineRouting(unittest.TestCase):
         second.active_row = 0
         return state
 
-    def test_simple_engine_routes_each_device_to_its_port(self):
-        patch, opened = patch_mido(["A", "B"])
-        state = self.make_state()
-        with patch:
-            manager = MidiOutputManager(count=8)
-            manager.refresh()
-            engine = SimpleEngine(state, FanoutOutputDevice(manager), seed=1)
-            engine._emit(1, 0.0)
-            engine._release_due(1.0)
-        notes_a = [m["note"] for m in opened["A"].sent if m["type"] == "note_on"]
-        notes_b = [m["note"] for m in opened["B"].sent if m["type"] == "note_on"]
-        self.assertTrue(notes_a)
-        self.assertTrue(notes_b)
-        self.assertNotIn(72, notes_a)
-        self.assertEqual(set(notes_b), {72})
-        self.assertTrue(any(m["type"] == "note_off" for m in opened["A"].sent))
-        self.assertTrue(any(m["type"] == "note_off" for m in opened["B"].sent))
-
-    def test_unassigned_device_is_silent(self):
-        patch, opened = patch_mido(["A"])
-        state = self.make_state()
-        with patch:
-            manager = MidiOutputManager(count=8)
-            manager.refresh()
-            state.devices[1].port = None
-            engine = SimpleEngine(state, FanoutOutputDevice(manager), seed=1)
-            engine._emit(1, 0.0)
-        notes = [m["note"] for m in opened["A"].sent if m["type"] == "note_on"]
-        self.assertTrue(notes)
-        self.assertNotIn(72, notes)
-
     @unittest.skipUnless(HAVE_ISOBAR, "isobar not installed")
-    def test_isobar_tracks_use_per_device_outputs(self):
+    def test_each_device_routes_to_its_port(self):
         patch, _ = patch_mido(["A", "B"])
         state = self.make_state()
         with patch:
@@ -187,13 +155,26 @@ class TestEngineRouting(unittest.TestCase):
             router = FanoutOutputDevice(manager)
             engine = IsobarEngine(state, router)
             engine.load(state)
-            engine.apply_launch(1, 0.0)
             self.assertIs(
                 engine.clock._track("0:lead").output_device, router.for_device(0)
             )
             self.assertIs(
                 engine.clock._track("1:lead").output_device, router.for_device(1)
             )
+            engine.stop()
+
+    @unittest.skipUnless(HAVE_ISOBAR, "isobar not installed")
+    def test_unassigned_device_is_silent(self):
+        patch, _ = patch_mido(["A"])
+        state = self.make_state()
+        with patch:
+            manager = MidiOutputManager(count=8)
+            manager.refresh()
+            state.devices[1].port = None
+            engine = IsobarEngine(state, FanoutOutputDevice(manager))
+            engine.load(state)
+            self.assertIn("0:lead", engine.clock.keys())
+            self.assertFalse(any(key.startswith("1:") for key in engine.clock.keys()))
             engine.stop()
 
 

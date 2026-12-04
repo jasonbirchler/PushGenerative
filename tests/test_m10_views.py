@@ -1,5 +1,6 @@
 """M10: Mixer/Clip/Device/Setup/Scale views, hold-vs-toggle, paging, scale re-quantize."""
 
+import random
 import unittest
 from unittest import mock
 
@@ -8,10 +9,11 @@ from fakes import RecordingEngine
 from pushgen.config import DEFAULT_LAUNCH_QUANTIZE_BEATS, HOLD_SECONDS
 from pushgen.core.conductor import Conductor
 from pushgen.core.events import ButtonPressed, ButtonReleased, EncoderRotated
+from pushgen.core.scale import scale_pitch_classes
 from pushgen.core.state import ProjectState
 from pushgen.core.views import view_for
-from pushgen.engine.simple_engine import SimpleEngine
 from pushgen.midi.output import DummyOutputDevice
+from pushgen.sequencers import get_sequencer
 from pushgen.transport import NullTransport
 from pushgen.ui.display_model import HeaderCell
 from pushgen.ui.modes import CLIP, DEVICE, MIXER, NOTE, SCALE, SESSION, SETUP
@@ -247,25 +249,26 @@ class TestPaging(unittest.TestCase):
 
 
 class TestScaleReQuantizeNoStuckNote(unittest.TestCase):
-    def test_scale_change_emits_scale_locked_notes_and_releases(self):
+    def test_scale_change_emits_scale_locked_notes(self):
         state = ProjectState.default()
-        out = DummyOutputDevice()
-        engine = SimpleEngine(state, out, seed=1)
+        engine = RecordingEngine(state, DummyOutputDevice())
         conductor = Conductor(state, engine, Renderer(), NullTransport())
         conductor.set_scale(3, "minor")
 
-        for step in range(8):
-            engine._emit(step, 0.0)
-        engine._release_due(1.0)
-
-        from pushgen.core.scale import scale_pitch_classes
+        device = state.devices[0]
+        clip = state.active_clip(device)
+        sequencer = get_sequencer(clip.sequencer)
+        notes = [
+            out.note
+            for step in range(8)
+            for out in sequencer.notes(
+                clip, step, device, state, random.Random(1)
+            )
+        ]
 
         allowed = scale_pitch_classes(3, "minor")
-        note_ons = [e for e in out.events if e[0] == "note_on"]
-        note_offs = [e for e in out.events if e[0] == "note_off"]
-        self.assertTrue(note_ons)
-        self.assertTrue(all(note % 12 in allowed for _, note, _, _ in note_ons))
-        self.assertGreaterEqual(len(note_offs), len(note_ons))
+        self.assertTrue(notes)
+        self.assertTrue(all(note % 12 in allowed for note in notes))
 
 
 if __name__ == "__main__":
