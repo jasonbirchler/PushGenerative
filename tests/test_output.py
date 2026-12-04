@@ -168,6 +168,15 @@ class TestManager(unittest.TestCase):
             mgr.refresh()
         self.assertEqual(list(opened), ["NTS-1 digital kit:NTS-1 SOUND 32:0"])
 
+    def test_transient_rtmidi_client_is_never_auto_assigned(self):
+        patch, opened = fake_mido(
+            ["RtMidiIn Client:RtMidi input 135:0", "PlinkySynth MIDI:PlinkySynth MIDI 28:0"]
+        )
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+        self.assertEqual(list(opened), ["PlinkySynth MIDI:PlinkySynth MIDI 28:0"])
+
     def test_explicit_push_assignment_is_still_honoured(self):
         patch, opened = fake_mido(["Ableton Push 2 Live Port", "Synth"])
         with patch:
