@@ -16,13 +16,14 @@ Dependencies are locked in `uv.lock`; use uv so your environment matches CI and 
 uv sync --locked          # creates .venv with the exact locked dependencies + dev tools
 ```
 
-`push2-python` is not on PyPI. Its source checkout is loaded from the default path in
-`pushgen/config.py`, or set `PUSHGEN_PUSH2_PATH` to your checkout. To install the checkout
-editable instead, run `uv pip install -e /path/to/push2-python`. Because the local import
-bypasses package dependency resolution, the project lock includes its imported Python runtime
-stack: PyUSB, Flask, Flask-SocketIO, and eventlet. The system `libusb` library is still
-required: `brew install libusb` on macOS, `apt install libusb-1.0-0` on Debian and Raspberry
-Pi OS.
+`push2-python` is installed from GitHub as an explicit dependency in `pyproject.toml` (via
+`push2-python @ git+https://github.com/ffont/push2-python`). The project lock includes its
+imported Python runtime stack: PyUSB, Flask, Flask-SocketIO, and eventlet. The system `libusb`
+library is still required: `brew install libusb` on macOS, `apt install libusb-1.0-0` on
+Debian and Raspberry Pi OS.
+
+To use a local checkout instead, set `PUSHGEN_PUSH2_PATH` to your checkout path; the app
+will load it from source and bypass the locked dependency.
 
 `requirements.txt` is a generated export of `uv.lock` for systems without uv. Regenerate it
 with `uv export --no-dev --no-emit-project --no-hashes --no-annotate -o requirements.txt`;

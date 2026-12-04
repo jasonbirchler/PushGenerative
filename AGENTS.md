@@ -49,10 +49,12 @@ uv run pushgen --list-devices
   - `pillow==13.0.0`. The full-frame golden in `tests/test_render.py` depends on the
     rasteriser; the text-free structural golden does not.
 - `requirements.txt` is generated from `uv.lock`. Never hand-edit it.
-- `push2-python` is not on PyPI and is loaded from a local checkout (`PUSHGEN_PUSH2_PATH`).
-  It is imported from source, so its `pyusb`, `flask`, `flask-socketio`, and `eventlet`
-  runtime dependencies must stay in `pyproject.toml`/`uv.lock`; the app cannot resolve them
-  from push2-python package metadata. The host also needs system `libusb` (see README).
+- `push2-python` is installed from GitHub as an explicit dependency in `pyproject.toml`
+  (`push2-python @ git+https://github.com/ffont/push2-python`). Its runtime dependencies
+  (PyUSB, Flask, Flask-SocketIO, eventlet) are now resolved through the lock file. To use a
+  local checkout instead, set `PUSHGEN_PUSH2_PATH` to your checkout path; the app will load it
+  from source and bypass the locked dependency. The host still needs system `libusb` (see
+  README).
 - `ruff format` is **not** configured/enforced; do not run repo-wide formatting.
 
 ## Layout

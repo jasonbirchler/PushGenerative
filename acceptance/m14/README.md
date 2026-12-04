@@ -26,7 +26,7 @@ Source of truth: `.kilo/plans/1795909473723-pushgen-feature-plan.md` (M14) and
 | Dependency state | `uv sync --locked` in a fresh `.venv` |
 | isobar | 0.2.1 (PyPI release; `tests/test_isobar_api.py` passes) |
 | Pillow | 13.0.0 |
-| push2-python | `/Users/jason/workspace/push2-python` (local checkout) |
+| push2-python | `push2-python @ git+https://github.com/ffont/push2-python` (explicit dep in pyproject.toml) |
 | MIDI outputs visible | `Keybow`, `Ableton Push 2 Live Port`, `Ableton Push 2 User Port`, `UltraLite-mk4-L MIDI Out`, `NTS-1 digital kit SOUND` |
 | Push 2 | connected and powered on for Phase 1 (USB VID 0x2982, PID 0x1967) |
 
