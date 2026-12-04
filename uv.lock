@@ -752,8 +752,8 @@ wheels = [
 
 [[package]]
 name = "push2-python"
-version = "0.6"
-source = { git = "https://github.com/ffont/push2-python#ae91501788469f2c54aa95ed12f37f83505d73f8" }
+version = "0.1.2"
+source = { git = "https://github.com/jasonbirchler/push2-python.git?rev=master#49ce1d844d3a130f425eb6769186b1d8892f65f6" }
 dependencies = [
     { name = "eventlet" },
     { name = "flask" },
@@ -799,7 +799,7 @@ requires-dist = [
     { name = "mido" },
     { name = "numpy" },
     { name = "pillow", specifier = "==13.0.0" },
-    { name = "push2-python", git = "https://github.com/ffont/push2-python" },
+    { name = "push2-python", git = "https://github.com/jasonbirchler/push2-python.git?rev=master" },
     { name = "python-rtmidi" },
     { name = "pyusb" },
 ]
