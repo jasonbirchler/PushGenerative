@@ -14,6 +14,7 @@ aggregate still broadcast (legacy tools/tests) and ``all_notes_off`` clears ever
 from __future__ import annotations
 
 import logging
+import re
 import threading
 
 import mido
@@ -30,10 +31,23 @@ _PUSH_PORT_MARKER = "Ableton Push"
 # ALSA's kernel loopback port is present on Linux but is not a device. RtMidi client ports are
 # transient application endpoints and must not consume a device slot.
 _SYSTEM_PORT_MARKERS = ("Midi Through", "RtMidiIn Client")
+_ALSA_CLIENT_SUFFIX = re.compile(r" \d+:\d+$")
 
 
 def virtual_port_name(slot_index: int) -> str:
     return f"{_VIRTUAL_PREFIX} {slot_index + 1}"
+
+
+def port_key(name: str | None) -> str | None:
+    """Stable identity for a host port.
+
+    ALSA appends a volatile `` <client>:<port>`` suffix to port names. A USB re-enumeration can
+    change those numbers while the same physical device stays connected, so slots compare keys
+    rather than the raw names that mido returns.
+    """
+    if not name:
+        return name
+    return _ALSA_CLIENT_SUFFIX.sub("", name)
 
 
 def is_push_port(name: str) -> bool:
@@ -183,34 +197,56 @@ class MidiOutputManager:
         """Re-enumerate ports. Returns available names.
 
         Hot-plug is incremental: a bound auto slot keeps its port (and its open handle)
-        for as long as that name is enumerated, so unchanged ports are never closed or
-        reopened. Only vanished ports are released, and free slots are filled from the
-        ports that are not yet bound.
+        while the same physical device stays enumerated, matched by stable port key so an
+        ALSA client-number change does not move it. Only vanished devices are released, and
+        free slots are filled from the ports that are not yet bound.
         """
         available = list(mido.get_output_names())
         self.available = available
         present = set(available)
+        by_key: dict[str, str] = {}
+        for name in available:
+            by_key.setdefault(port_key(name), name)
+
+        def current(name: str | None) -> str | None:
+            if name is None:
+                return None
+            if name in present:
+                return name
+            return by_key.get(port_key(name))
 
         for slot in self.slots:
             if not slot.explicit:
                 continue
-            # Explicit assignments survive; re-open when their port reappears.
+            # Explicit assignments survive; re-open when their port reappears, and follow a
+            # changed ALSA client suffix instead of losing the assignment.
             if slot.virtual:
                 if not slot.present:
                     slot.open(virtual=True)
-            elif slot.name in present:
-                if not slot.present:
-                    slot.open()
-            elif slot.present:
+                continue
+            current_name = current(slot.name)
+            if current_name is None:
+                if slot.present:
+                    slot.close()
+            elif current_name != slot.name:
                 slot.close()
+                slot.name = current_name
+                slot.open()
+            elif not slot.present:
+                slot.open()
 
         for slot in self.slots:
             if slot.explicit or slot.name is None:
                 continue
-            if slot.name not in present:
+            current_name = current(slot.name)
+            if current_name is None:
                 slot.close()
                 slot.name = None
                 slot.virtual = False
+            elif current_name != slot.name:
+                slot.close()
+                slot.name = current_name
+                slot.open(current_name)
             elif not slot.present:
                 # Retain the name if reopen fails; do not remap this project slot to another
                 # device or try the same port again as a fresh auto-assignment this scan.
@@ -288,8 +324,8 @@ class MidiOutputManager:
     def slot_metrics(self) -> list[dict]:
         """Per-slot port name and counters, so each loopback port can be matched to its slot."""
         return [
-            {"slot": slot.index, "name": slot.name, "virtual": slot.virtual,
-             "present": slot.present, **slot.metrics()}
+            {"slot": slot.index, "name": slot.name, "key": port_key(slot.name),
+             "virtual": slot.virtual, "present": slot.present, **slot.metrics()}
             for slot in self.slots
         ]
 

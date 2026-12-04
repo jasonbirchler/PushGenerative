@@ -134,6 +134,40 @@ class TestManager(unittest.TestCase):
         self.assertFalse(opened["B"].closed)
         self.assertEqual(sorted(s.name for s in mgr.slots if s.present), ["B", "C"])
 
+    def test_alsa_client_suffix_change_keeps_the_slot(self):
+        names = ["Synth:Synth MIDI 10:0", "Other:Other MIDI 11:0"]
+        patch, opened = fake_mido(names)
+        with patch:
+            mgr = MidiOutputManager(count=8)
+            mgr.refresh()
+            names[0] = "Synth:Synth MIDI 27:0"
+            mgr.refresh()
+        self.assertEqual(mgr.slots[0].name, "Synth:Synth MIDI 27:0")
+        self.assertEqual(mgr.slots[1].name, "Other:Other MIDI 11:0")
+        self.assertIn("Synth:Synth MIDI 27:0", opened)
+        self.assertFalse(opened["Other:Other MIDI 11:0"].closed)
+
+    def test_explicit_assignment_follows_alsa_client_suffix_change(self):
+        names = ["Synth:Synth MIDI 10:0"]
+        patch, _ = fake_mido(names)
+        with patch:
+            mgr = MidiOutputManager(count=2)
+            mgr.assign(0, "Synth:Synth MIDI 10:0")
+            mgr.refresh()
+            names[0] = "Synth:Synth MIDI 31:0"
+            mgr.refresh()
+        self.assertTrue(mgr.slots[0].explicit)
+        self.assertEqual(mgr.slots[0].name, "Synth:Synth MIDI 31:0")
+        self.assertTrue(mgr.slots[0].present)
+
+    def test_slot_metrics_include_stable_port_key(self):
+        patch, _ = fake_mido(["Synth:Synth MIDI 10:0"])
+        with patch:
+            mgr = MidiOutputManager(count=1)
+            mgr.refresh()
+            row = mgr.slot_metrics()[0]
+        self.assertEqual(row["key"], "Synth:Synth MIDI")
+
     def test_failed_reopen_keeps_slot_name_and_retries_next_scan(self):
         patch, opened = fake_mido(["A"])
         with patch:

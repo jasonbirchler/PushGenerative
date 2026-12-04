@@ -80,6 +80,7 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
     renderer = conductor.renderer
     hotplug_scans = 0
     midi_before = manager.metrics() if profile and manager is not None else None
+    slots_before = manager.slot_metrics() if profile and manager is not None else None
 
     # Wrap only in profile mode; normal engine/UI paths pay no instrumentation cost.
     originals = None
@@ -172,6 +173,9 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
     if manager is not None:
         at_stop = manager.metrics()
         report["midi_ports_at_stop"] = at_stop
+        report["midi_slots_at_stop"] = manager.slot_metrics()
+        if slots_before is not None:
+            report["midi_slots_at_start"] = slots_before
         if midi_before is not None:
             report["midi_ports_during_run"] = {
                 key: at_stop[key] - midi_before.get(key, 0)
