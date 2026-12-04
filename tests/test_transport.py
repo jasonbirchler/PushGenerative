@@ -4,7 +4,38 @@ import unittest
 
 from fakes import wait_until
 
-from pushgen.transport import DisplayPump
+from pushgen.transport import DisplayPump, PushTransport
+
+
+class FakePort:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+class FakePush:
+    def __init__(self):
+        self.midi_in_port = FakePort()
+        self.midi_out_port = FakePort()
+        self.in_calls = 0
+        self.out_calls = 0
+
+    def configure_midi_in(self):
+        self.in_calls += 1
+
+    def configure_midi_out(self):
+        self.out_calls += 1
+
+
+def make_transport(push):
+    transport = PushTransport.__new__(PushTransport)
+    transport.push = push
+    transport._push_midi_disconnected = True
+    transport._push_midi_retry_at = 0.0
+    transport._push_midi_reconnects = 0
+    return transport
 
 
 class TestDisplayPump(unittest.TestCase):
@@ -63,6 +94,36 @@ class TestDisplayPump(unittest.TestCase):
         time.sleep(0.05)
         self.assertFalse(pump._thread.is_alive())
         self.assertEqual(pump.metrics()["sent"], 1)
+
+
+class TestPushReconnect(unittest.TestCase):
+    def test_poll_reopens_both_ports_after_disconnect(self):
+        push = FakePush()
+        old_in, old_out = push.midi_in_port, push.midi_out_port
+        transport = make_transport(push)
+        self.assertTrue(transport.poll())
+        self.assertTrue(old_in.closed)
+        self.assertTrue(old_out.closed)
+        self.assertIsNone(push.midi_in_port)
+        self.assertIsNone(push.midi_out_port)
+        self.assertEqual((push.in_calls, push.out_calls), (1, 1))
+        self.assertEqual(transport._push_midi_reconnects, 1)
+        self.assertFalse(transport._push_midi_disconnected)
+
+    def test_poll_retries_after_failed_reconnect(self):
+        push = FakePush()
+        push.configure_midi_in = lambda: (_ for _ in ()).throw(OSError("gone"))
+        transport = make_transport(push)
+        self.assertFalse(transport.poll())
+        self.assertTrue(transport._push_midi_disconnected)
+        self.assertEqual(transport._push_midi_reconnects, 0)
+
+    def test_poll_is_noop_when_connected(self):
+        push = FakePush()
+        transport = make_transport(push)
+        transport._push_midi_disconnected = False
+        self.assertFalse(transport.poll())
+        self.assertEqual(push.in_calls, 0)
 
 
 if __name__ == "__main__":

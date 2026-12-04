@@ -72,9 +72,11 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
         "refresh_ms": [],
         "render_ms": [],
         "display_push_ms": [],
+        "hotplug_scan_ms": [],
     } if profile else None
     totals = {"ticks": 0, "missed_ticks": 0, "events": 0, "frames_pushed": 0,
               "pad_led_writes": 0, "button_led_writes": 0}
+    missed_indices: list[int] = []
     frames_dropped = conductor.frames_dropped
     transport = conductor.transport
     renderer = conductor.renderer
@@ -131,6 +133,10 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
             if samples is not None:
                 samples["drain_ms"].append((time.perf_counter() - t0) * 1000.0)
                 totals["events"] += count
+            poll = getattr(transport, "poll", None)
+            if callable(poll) and poll():
+                # The Push may have reset its LEDs; force a full LED refresh.
+                conductor.mark_changed(pads=True, buttons=True)
             t0 = time.perf_counter()
             conductor.refresh()
             if samples is not None:
@@ -138,10 +144,25 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
             totals["ticks"] += 1
 
             if manager is not None and now - last_hotplug >= HOTPLUG_INTERVAL_SECONDS:
+                before = manager.metrics()
+                t0 = time.perf_counter()
                 manager.refresh()
+                if samples is not None:
+                    samples["hotplug_scan_ms"].append(
+                        (time.perf_counter() - t0) * 1000.0
+                    )
                 last_hotplug = now
                 if profile:
                     hotplug_scans += 1
+                after = manager.metrics()
+                if (after["opens"], after["closes"]) != (
+                    before["opens"], before["closes"]
+                ):
+                    # A port changed; release any notes left sounding on all slots.
+                    output = getattr(conductor.engine, "output", None)
+                    all_notes_off = getattr(output, "all_notes_off", None)
+                    if callable(all_notes_off):
+                        all_notes_off()
 
             if dry_run and now - started > 1.2:
                 break
@@ -150,7 +171,10 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
             if remaining > 0:
                 time.sleep(remaining)
             else:
-                totals["missed_ticks"] += max(1, int((-remaining) // frame_dt) + 1)
+                missed = max(1, int((-remaining) // frame_dt) + 1)
+                totals["missed_ticks"] += missed
+                if len(missed_indices) < 50:
+                    missed_indices.append(totals["ticks"])
                 next_frame = time.monotonic()
     except KeyboardInterrupt:
         pass
@@ -168,6 +192,7 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
         **totals,
         "frames_dropped": conductor.frames_dropped - frames_dropped,
         "hotplug_scans": hotplug_scans,
+        "missed_tick_indices": missed_indices,
         **{name: _percentiles(values) for name, values in samples.items()},
     }
     if manager is not None:
@@ -191,6 +216,7 @@ def _run_loop(conductor, events, manager, dry_run: bool, profile: bool = False) 
         report["display_worker_errors"] = metrics.get("errors", 0)
         report["display_worker_endpoint_drops"] = metrics.get("endpoint_drops", 0)
         report["display_worker_endpoint_reconnects"] = metrics.get("endpoint_reconnects", 0)
+        report["push_midi_reconnects"] = metrics.get("push_midi_reconnects", 0)
     return report
 
 
