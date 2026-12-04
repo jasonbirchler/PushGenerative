@@ -255,11 +255,11 @@ Status: entry gate complete on the macOS development host (`26be3bc`); preflight
 environment record are in `acceptance/m14/`. Phase 1 has passed input, display-path,
 port-exclusion, hot-plug recovery, and per-device routing with IAC loopback timing/loss checks.
 Phase 2 is in progress on a Pi 4: the benchmark and post-D14 live run show 0 missed ticks, and
-the display USB write is on a worker (D14). An eight-slot run through a powered hub bound all
-intended outputs with 0 MIDI errors, but had 1 missed tick and a USB disturbance (both hardware
-ports reopened, one display endpoint drop). Slots now match a stable ALSA port key so a
-client-number change cannot remap them. Remaining: a 65 s retest for 0 missed ticks and stable
-slot keys, hub supply rating, and a hardware-level timing trace. M14 is not passed.
+the display USB write is on a worker (D14). Two 8-slot runs through a powered hub kept stable
+slot keys; the hot-plug run reopened only Plinky but lost NTS-1 note-offs and froze Push MIDI
+input. All-notes-off on port change and owner-thread Push MIDI reconnect are implemented; a
+retest is needed. Remaining: 0 missed ticks (baseline had 1), no stuck notes, Push recovery,
+hub supply rating, and a hardware-level timing trace. M14 is not passed.
 
 **Entry gate (complete before connecting the Push):**
 - `uv sync --locked` succeeds from a clean environment; `tests/test_isobar_api.py` confirms

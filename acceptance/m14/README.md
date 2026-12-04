@@ -3,10 +3,11 @@
 Status: **entry gate complete; Phase 1 mostly complete; Phase 2 mostly complete.** This is not
 an M14 PASS yet. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug
 recovery, and per-device routing with IAC loopback timing and loss checks. Phase 2 has the Pi
-benchmark, pre-fix live runs, and a post-D14 live run with 0 missed ticks. The eight-slot run
-bound all eight intended outputs with 0 MIDI errors, but recorded 1 missed tick and a USB bus
-disturbance (both hardware ports reopened, one display endpoint drop). A powered-hub retest is
-required. Remaining items are listed below.
+benchmark, pre-fix live runs, and a post-D14 live run with 0 missed ticks. Two 64 s eight-slot
+runs through a powered hub both kept eight stable slot keys; the hot-plug run reopened only
+Plinky but lost NTS-1 note-offs and froze Push input. All-notes-off on port change and a
+Push MIDI reconnect path are implemented and need a retest; the quiet baseline also had one
+missed tick to locate. Remaining items are listed below.
 
 Source of truth: `.kilo/plans/1795909473723-pushgen-feature-plan.md` (M14) and
 `.kilo/plans/architecture.md` section 12.
@@ -309,64 +310,63 @@ plays only Device 1 (Plinky); the earlier routing run covers both devices.
 ALSA's `Midi Through` port is now excluded from auto-assignment, like the Push ports, so a
 default project on Linux does not waste a device slot on the kernel loopback port.
 
-### Eight-slot run with ALSA virtual MIDI
+### Eight-slot runs with ALSA virtual MIDI
 
 `snd-virmidi` exposes four ports on one card. `all_devices_run.py` filled the remaining slots
-with app virtual ports, giving eight intended outputs. Profile: `m14-rpi-eight.json`, 59.0 s
-with a Plinky unplug/replug.
+with app virtual ports, giving eight intended outputs:
 
-| Metric | Result |
-|---|---|
-| Bound / open slots | 8 / 8 at stop |
-| Slot map | NTS-1, Plinky, VirMIDI 6-0..6-3, `PushGen 7`, `PushGen 8` |
-| Available ports | 10 |
-| Missed ticks | **1 of 1769** |
-| Tick lateness (ms) | mean 0.14, p99 1.01, max 2.60 |
-| Render (ms) | mean 9.99, p99 18.24, max 33.79 |
-| Display worker send (ms) | mean 16.09, p99 22.77, max 69.41 |
-| Display endpoint drops / reconnects | 1 / 2 |
-| Frames pushed / dropped | 501 / 2 |
-| MIDI messages / note_on / note_off | 3617 / 1811 / 1806 |
-| Open / send errors | 0 / 0 |
-| Port opens / closes during run | 2 / 2 |
-| Open slots after shutdown | 0 |
+`NTS-1`, `Plinky`, `VirMIDI 6-0..6-3`, `PushGen 7`, `PushGen 8`.
 
-All eight intended slots sent notes with no send errors, and shutdown released all handles.
+Two 64 s runs through the powered hub, one quiet and one with a Plinky unplug/replug:
 
-This run still **fails the timing/hot-plug criteria**:
+| Metric | Baseline (no unplug) | Hot-plug |
+|---|---|---|
+| Profile | `m14-rpi-eight-baseline.json` | `m14-rpi-eight.json` |
+| Bound / open slots | 8 / 8 | 8 / 8 |
+| Slot keys stable start to stop | yes | yes |
+| Missed ticks | **1 of 1924** | 0 of 1924 |
+| Tick lateness (ms) | mean 0.12, p99 0.43 | mean 0.13, p99 0.80 |
+| Render (ms) | mean 10.93, max 19.11 | mean 10.82, max 21.00 |
+| Display worker send (ms) | mean 17.19, max 69.52 | mean 16.29, max 67.76 |
+| Display endpoint drops / reconnects | 0 / 1 (startup) | 1 / 2 |
+| Port opens / closes during run | 0 / 0 | 1 / 1 (Plinky only) |
+| MIDI send errors | 0 | 0 |
+| Open slots after shutdown | 0 | 0 |
 
-- One owner tick was missed; `refresh()` reached 34.36 ms and render 33.79 ms, just over the
-  33.3 ms frame.
-- Both NTS-1 and Plinky closed and reopened (2 opens / 2 closes each), not only the unplugged
-  Plinky. The single `display_worker_endpoint_drops` and two reconnects show the Push display
-  endpoint also dropped.
-- The loop measured 59.0 s, just under the 60 s minimum.
+The stable-key fix works: both runs kept identical slot keys, and the hot-plug run reopened only
+Plinky. NTS-1 was audibly playing Device 1's sequence in these runs, confirming hardware routing.
 
-Correction: this run **was** through a powered USB hub between all devices and the Pi, so power
-alone did not remove the disturbance. The likely cause is ALSA client-number churn: mido's ALSA
-names end in a volatile ` <client>:<port>` suffix, so a re-enumerated device can reappear under a
-new name while staying connected. Auto-assignment previously matched the raw name and could
-close and rebind the wrong slot. Slots now compare a stable key (the name with the ALSA suffix
-removed) and follow the new raw name on reopen; `midi_slots_at_start`/`midi_slots_at_stop` and a
-per-slot `key` record the result.
+Two faults remain from the hot-plug run:
 
-`all_devices_run.py` fills free slots with `PushGen N` only on the first scan, so a
-hot-unplugged hardware slot stays free and can recover to the same slot. `Midi Through` and
-transient `RtMidiIn Client` ports are excluded from auto-assignment. The profile reports
-`display_worker_endpoint_drops` and `display_worker_endpoint_reconnects` because push2-python
-swallows display USB errors.
+- **NTS-1 stuck note.** Its counts ended at 257 note_on / 254 note_off before shutdown, with two
+  notes still active; the user heard a sustained note while the app kept running. The USB
+  disturbance lost note-offs on a port that did not itself reopen.
+- **Push UI froze.** The display endpoint dropped, and push2-python does not reconnect a stale
+  MIDI input port after an active-sensing disconnect. Pad/button input did not resume.
 
-Repeat with `--seconds 65` (the loop starts after app startup, so 60 s is not enough) and a
-Plinky unplug/replug:
+Fixes now in the worktree:
+
+- After any port open/close during a hot-plug scan, the owner thread sends all-notes-off through
+  the engine output, clearing stuck notes on every slot.
+- `PushTransport.poll()` runs on the owner thread each tick. On `ACTION_MIDI_DISCONNECTED` it
+  closes and reopens Push MIDI in/out (retrying once per second) and forces a full LED refresh.
+- The profile records `hotplug_scan_ms` and `missed_tick_indices`; the baseline miss was not
+  accompanied by a render spike, so the scan duration should identify whether ALSA enumeration
+  blocked the tick.
+- The profile still records display endpoint drops/reconnects and now `push_midi_reconnects`.
+
+Repeat both runs after pulling these changes:
 
 ```sh
+uv run python acceptance/m14/all_devices_run.py --seconds 65 \
+  --profile-json m14-rpi-eight-baseline.json
 uv run python acceptance/m14/all_devices_run.py --seconds 65 \
   --profile-json m14-rpi-eight.json
 ```
 
-Expected: eight assigned slots, 0 missed ticks, one Plinky close/reopen only, identical slot
-keys at start and stop, `open_slots: 0`, and no display endpoint drops. Also record the hub model
-and supply rating.
+Expected baseline: 0 missed ticks, no `hotplug_scan_ms` spike, no endpoint drops. Expected
+hot-plug: only Plinky churn, no stuck notes, Push input resumes, identical slot keys, 0 missed
+ticks.
 
 ### Residual Phase 2 checks
 
@@ -376,11 +376,15 @@ and supply rating.
 - [x] Post-D14 live re-run: 0 missed ticks and 0 display-worker errors.
 - [x] Pi kernel string and powered-hub topology recorded; hub model and supply rating not
       recorded.
-- [ ] Eight distinct intended live outputs. The eight-slot run bound all eight; retest for
-      0 missed ticks, stable slot keys, and no USB drops.
+- [ ] Eight distinct intended live outputs. Both runs bound all eight with stable keys; retest
+      for 0 missed ticks and no USB drops.
 - [ ] Eight intended devices active through a 60 s hot-plug interval on the Pi.
-- [ ] Display clearing / USB endpoint drops. Re-run with a powered hub and the new
-      `display_worker_endpoint_drops` counter; record whether the isobar overflow recurs.
+- [ ] Hot-plug leaves no stuck notes and Push MIDI input recovers. Retest the new all-notes-off
+      and `poll()` reconnect paths.
+- [ ] Display clearing / USB endpoint drops. Retest on the powered hub and record
+      `display_worker_endpoint_drops` / `push_midi_reconnects`.
+- [ ] Baseline 1 missed tick. Retest with `hotplug_scan_ms` and `missed_tick_indices` to locate
+      the stall.
 - [ ] Hardware-level timing trace (the software IAC loopback timing above is macOS only).
 - [ ] Visual confirmation of the Pi display appearance.
 

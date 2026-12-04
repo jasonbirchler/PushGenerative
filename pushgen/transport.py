@@ -123,6 +123,7 @@ class NullTransport(_Callbacks):
     def set_button_color(self, name: str, color: str) -> None: pass
     def set_all_black(self) -> None: pass
     def display(self, frame) -> None: pass
+    def poll(self) -> bool: return False
     def close(self) -> None: pass
 
 
@@ -153,6 +154,9 @@ class PushTransport(_Callbacks):
             log.debug("Push 2 MIDI output is unavailable during startup")
         self._display_endpoint_drops = 0
         self._display_endpoint_reconnects = 0
+        self._push_midi_disconnected = False
+        self._push_midi_retry_at = 0.0
+        self._push_midi_reconnects = 0
         self._display_pump = DisplayPump(self._send_display)
         self._register(push2_python)
 
@@ -182,6 +186,15 @@ class PushTransport(_Callbacks):
             if self._enc_cb:
                 self._enc_cb(encoder_name, increment)
 
+        @p2p.on_midi_disconnected()
+        def _midi_disconnected(push):
+            # Only raise a flag here; poll() reconnects on the owner thread.
+            self._push_midi_disconnected = True
+
+        @p2p.on_midi_connected()
+        def _midi_connected(push):
+            self._push_midi_disconnected = False
+
     def set_pad_color(self, i: int, j: int, color: str) -> None:
         self.push.pads.set_pad_color((i, j), color=to_push_color(color))
 
@@ -210,7 +223,36 @@ class PushTransport(_Callbacks):
         metrics = self._display_pump.metrics()
         metrics["endpoint_drops"] = self._display_endpoint_drops
         metrics["endpoint_reconnects"] = self._display_endpoint_reconnects
+        metrics["push_midi_reconnects"] = self._push_midi_reconnects
         return metrics
+
+    def poll(self) -> bool:
+        """Owner-thread maintenance; reconnect Push MIDI after a USB disturbance."""
+        if not self._push_midi_disconnected:
+            return False
+        now = time.monotonic()
+        if now < self._push_midi_retry_at:
+            return False
+        self._push_midi_retry_at = now + 1.0
+        for attribute in ("midi_in_port", "midi_out_port"):
+            port = getattr(self.push, attribute, None)
+            if port is not None:
+                try:
+                    port.close()
+                except Exception:
+                    pass
+                setattr(self.push, attribute, None)
+        ok = True
+        for configure in (self.push.configure_midi_in, self.push.configure_midi_out):
+            try:
+                configure()
+            except Exception as exc:
+                ok = False
+                log.warning("Push MIDI reconnect failed: %s", exc)
+        if ok:
+            self._push_midi_reconnects += 1
+            self._push_midi_disconnected = False
+        return ok
 
     def close(self) -> None:
         self._display_pump.close()
