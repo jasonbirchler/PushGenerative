@@ -49,8 +49,7 @@ uv run python -m pushgen.bench --seconds 10   # hardware-free owner-loop benchma
 uv run pushgen --profile-json m14-live.json   # buffer live owner-loop/MIDI metrics until exit
 ```
 
-The isobar engine is the default. `--engine simple` selects the legacy engine, which is
-scheduled for removal in M15 (see the feature plan).
+PushGen uses the isobar engine for scheduling.
 
 ## Layout
 
@@ -64,7 +63,7 @@ pushgen/
   core/conductor.py UI owner: intents -> state -> engine; diffed render and LED push
   core/parameters.py clip parameter map shared by the header display and the encoders
   core/views/       one handler per mode; encoder handlers report real changes
-  engine/           EngineAdapter, isobar engine (production), simple engine (until M15)
+  engine/           EngineAdapter, isobar engine (production)
   midi/output.py    up to 8 mido ports: hot-plug, per-slot locking, all-notes-off
   sequencers/       euclid, arp, turing, lsystem (vector is a stub)
   ui/               input intents, renderer (BGR565), layout, text, modes

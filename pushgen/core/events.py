@@ -46,11 +46,6 @@ class EncoderRotated(Event):
     delta: int
 
 
-@dataclass(frozen=True)
-class StepAdvanced(Event):
-    step: int
-
-
 def make_queue() -> queue.SimpleQueue[Event]:
     """Unbounded, C-backed queue: producers only put(), the owner thread only drains."""
     return queue.SimpleQueue()

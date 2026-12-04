@@ -21,7 +21,7 @@ scope; this file only carries context that document does not.
   powered hub kept stable slot keys; hot-plug lost NTS-1 note-offs and froze Push MIDI input.
   All-notes-off on port change and owner-thread Push MIDI reconnect are implemented and need a
   retest, along with the baseline missed tick, hub supply rating, and a hardware-level timing
-  trace. M15 removes `SimpleEngine` after M14 passes (decision D12).
+  trace. M15 removed `SimpleEngine` (decision D12).
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - Do not commit unless asked.
@@ -71,7 +71,7 @@ pushgen/ui/display_model.py DisplayModel contract (renderer consumes it)
 pushgen/ui/render.py        numpy/Pillow BGR565 renderer (diffed)
 pushgen/ui/text.py          cached text masks
 pushgen/sequencers/         Sequencer interface + registry; euclid is the reference
-pushgen/engine/            EngineAdapter, IsobarEngine, IsobarClock, SimpleEngine (until M15)
+pushgen/engine/            EngineAdapter, IsobarEngine, IsobarClock
 pushgen/midi/output.py      DeviceSlot (locked), MidiOutputManager (hot-plug), fan-out
 pushgen/transport.py        PushTransport (push2-python), NullTransport, shared callbacks
 tests/fakes.py              RecordingEngine test double, wait_until, tick_to

@@ -37,7 +37,6 @@ from ..core.events import (
     Event,
     PadPressed,
     PadReleased,
-    StepAdvanced,
     drain_into,
 )
 from ..core.state import Clip, Device, default_euclid_params
@@ -147,8 +146,6 @@ class Conductor:
             self.on_button_release(event.name, event.at)
         elif isinstance(event, EncoderRotated):
             self.on_encoder(event.name, event.delta)
-        elif isinstance(event, StepAdvanced):
-            self.set_playhead(event.step)
 
     def mark_changed(self, *, pads: bool = False, buttons: bool = False) -> None:
         """Invalidate the display and, only when needed, pads or button LEDs."""

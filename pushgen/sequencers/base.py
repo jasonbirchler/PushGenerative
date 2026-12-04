@@ -2,7 +2,7 @@
 
 A sequencer turns a clip into lanes. A lane is one monophonic pattern on one MIDI
 channel, with one entry per step (note or None for a rest). The isobar engine launches
-one track per lane; the simple engine derives per-step notes from the same lanes.
+one track per lane.
 """
 
 from __future__ import annotations

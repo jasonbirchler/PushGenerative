@@ -27,19 +27,12 @@ from .core.conductor import Conductor
 from .core.events import make_queue
 from .core.state import ProjectState
 from .engine.isobar_engine import IsobarEngine
-from .engine.simple_engine import SimpleEngine
 from .midi.output import DummyOutputDevice, MidiOutputManager
 from .transport import NullTransport, PushTransport
 from .ui.input import InputRouter
 from .ui.render import Renderer
 
 log = logging.getLogger(__name__)
-
-
-def build_engine(name: str, state, output, events):
-    if name == "isobar":
-        return IsobarEngine(state, output, events=events)
-    return SimpleEngine(state, output, events=events)
 
 
 def _percentiles(samples_ms: list[float]) -> dict:
@@ -244,7 +237,6 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pushgen")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--simulator", action="store_true")
-    ap.add_argument("--engine", choices=["simple", "isobar"], default="isobar")
     ap.add_argument("--list-devices", action="store_true")
     ap.add_argument("--use-user-port", action="store_true")
     ap.add_argument("--devices", nargs="*", default=None)
@@ -260,9 +252,6 @@ def main(argv=None) -> int:
         for i, name in enumerate(mido.get_output_names()):
             print(f"{i:2d}  {name}")
         return 0
-
-    if args.engine == "simple":
-        log.warning("--engine simple is deprecated; it will be removed after M14 passes (M15)")
 
     state = ProjectState.default()
     events = make_queue()
@@ -295,7 +284,7 @@ def main(argv=None) -> int:
                 )
             stack.callback(transport.close)
 
-            engine = build_engine(args.engine, state, output, events)
+            engine = IsobarEngine(state, output, events=events)
             conductor = Conductor(state, engine, Renderer(), transport, midi_manager=manager)
             router = InputRouter(events)
             transport.on_pad(router.pad_pressed)
@@ -318,7 +307,7 @@ def main(argv=None) -> int:
     finally:
         signal.signal(signal.SIGTERM, previous_sigterm)
         if args.profile_json:
-            _write_profile(args.profile_json, args.engine, profile_report, output, manager)
+            _write_profile(args.profile_json, "isobar", profile_report, output, manager)
 
     if args.dry_run and isinstance(output, DummyOutputDevice):
         ons = sum(1 for event in output.events if event[0] == "note_on")

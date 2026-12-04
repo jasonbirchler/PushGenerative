@@ -7,6 +7,7 @@
 6. Note view header/notes follow the edited (cursor) clip, not the playing one.
 """
 
+import random
 import unittest
 from unittest import mock
 
@@ -24,8 +25,7 @@ from pushgen.core.events import ButtonPressed, PadPressed
 from pushgen.core.state import Clip, ProjectState, default_euclid_params
 from pushgen.core.views.note import NoteView, pad_note
 from pushgen.engine.loop import active_loop_steps
-from pushgen.engine.simple_engine import SimpleEngine
-from pushgen.midi.output import DummyOutputDevice
+from pushgen.sequencers import get_sequencer
 from pushgen.transport import NullTransport
 from pushgen.ui import display_model as dm
 from pushgen.ui.modes import NOTE
@@ -147,23 +147,22 @@ class TestLongPatterns(unittest.TestCase):
         self.assertEqual(active_loop_steps(state), 16)
         self.assertGreaterEqual(active_loop_steps(state), NUM_STEPS)
 
-    def test_simple_engine_plays_the_dropped_step(self):
+    def test_euclid_pattern_plays_the_dropped_step(self):
         state = ProjectState.default()
         clip = state.devices[0].clips[0]
         clip.params.update({"steps": 16, "pulses": 1, "rate": "1/16", "notes": [60]})
         state.devices[0].active_row = 0
-        out = DummyOutputDevice()
-        engine = SimpleEngine(state, out, seed=1)
+        sequencer = get_sequencer("euclid")
+        device = state.devices[0]
         # The single pulse of euclidean(1, 16) lands on the last step (index 15).
-        engine._emit(15, 0.0)
+        played = sequencer.notes(clip, 15, device, state, random.Random(1))
         self.assertTrue(
-            any(e[0] == "note_on" and e[1] == 60 for e in out.events),
-            "16-step pattern's last step must be reachable by SimpleEngine",
+            any(note.note == 60 for note in played),
+            "16-step pattern's last step must be reachable",
         )
-        out.clear()
-        engine._emit(7, 0.0)
-        self.assertFalse(
-            any(e[0] == "note_on" for e in out.events),
+        self.assertEqual(
+            sequencer.notes(clip, 7, device, state, random.Random(1)),
+            [],
             "the euclidean(1,16) rest steps must stay silent",
         )
 
