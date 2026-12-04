@@ -17,9 +17,11 @@ scope; this file only carries context that document does not.
   live Push 2 results. Phase 1 has passed input, display-path, Push-port exclusion, hot-plug
   recovery, and per-device routing with IAC loopback timing/loss checks on three software
   ports. Phase 2 is mostly complete on a Pi 4: the benchmark and post-D14 live run show 0
-  missed ticks, with the display USB write on a worker (D14). Remaining: eight distinct
-  intended live outputs and an eight-device hot-plug run on the Pi, USB supply rating, and a
-  hardware-level timing trace. M15 removes `SimpleEngine` after M14 passes (decision D12).
+  missed ticks, with the display USB write on a worker (D14). An eight-slot run through a
+  powered hub bound all intended outputs but had 1 missed tick and a USB disturbance. Slots now
+  match a stable ALSA port key so client-number changes cannot remap them. A 65 s retest, hub
+  supply rating, and a hardware-level timing trace remain. M15 removes `SimpleEngine` after
+  M14 passes (decision D12).
 - Explicitly deferred: persistence (M13), external MIDI-clock follow (out of scope v1).
 - Encoders have no LEDs on Push 2; there is no encoder LED work.
 - Do not commit unless asked.
