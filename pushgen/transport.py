@@ -127,6 +127,44 @@ class NullTransport(_Callbacks):
     def close(self) -> None: pass
 
 
+def _patch_simulator() -> None:
+    """Make push2-python's dev simulator work with current Flask-SocketIO.
+
+    push2-python calls ``SocketIO.run(app, port=port)`` on a worker thread. Flask-SocketIO
+    5.3+ rejects the Werkzeug server unless ``allow_unsafe_werkzeug=True`` is passed, which
+    kills the mirror thread before it can serve the browser UI.
+    """
+    import flask_socketio
+
+    original_run = flask_socketio.SocketIO.run
+    if getattr(original_run, "_pushgen_simulator_run", False):
+        return
+
+    def run(self, app, *args, **kwargs):
+        kwargs.setdefault("allow_unsafe_werkzeug", True)
+        return original_run(self, app, *args, **kwargs)
+
+    run._pushgen_simulator_run = True
+    flask_socketio.SocketIO.run = run
+
+
+def _daemonize_simulator() -> None:
+    """Run the simulator's Flask thread as a daemon so Ctrl-C/SIGTERM can exit."""
+    from push2_python.simulator import simulator as push2_simulator
+
+    if getattr(push2_simulator.Thread, "_pushgen_simulator_daemon", False):
+        return
+
+    class SimulatorThread(threading.Thread):
+        _pushgen_simulator_daemon = True
+
+        def __init__(self, *args, **kwargs):
+            kwargs.setdefault("daemon", True)
+            super().__init__(*args, **kwargs)
+
+    push2_simulator.Thread = SimulatorThread
+
+
 def _import_push2():
     try:
         import push2_python  # noqa: F401
@@ -141,8 +179,12 @@ def _import_push2():
 
 class PushTransport(_Callbacks):
     def __init__(self, use_user_midi_port: bool = False, run_simulator: bool = False) -> None:
+        if run_simulator:
+            _patch_simulator()
         push2_python = _import_push2()
         self._p2p = push2_python
+        if run_simulator:
+            _daemonize_simulator()
         self.push = push2_python.Push2(
             use_user_midi_port=use_user_midi_port, run_simulator=run_simulator
         )
